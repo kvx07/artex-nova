@@ -3,6 +3,16 @@
 </p>
 
 <p align="center">
+  <video src="https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4" controls width="88%"></video>
+</p>
+
+<p align="center">
+  ▶ <a href="https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4">宣传片 · 有声版（52 MB）</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/kvx07/artex-nova/releases/tag/v0.1.0">Release v0.1.0</a>
+</p>
+
+<p align="center">
   <b>每个结论，都能回放到原始请求。</b><br>
   Evidence-first offensive console, native on macOS.
 </p>
