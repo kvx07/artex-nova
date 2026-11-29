@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  ▶ <a href="https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4">宣传片 · 有声版（52 MB）</a>
+  ▶ <a href="https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4">Showcase video</a>
   &nbsp;·&nbsp;
   <a href="https://github.com/kvx07/artex-nova/releases/tag/v0.1.0">Release v0.1.0</a>
 </p>
