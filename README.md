@@ -1,46 +1,47 @@
-<p align="center">
-  <img src="promo/posters/out/hero.jpg" alt="ARTEX Nova：证据优先的原生 macOS 渗透测试控制台" width="100%">
-</p>
+# ARTEX Nova
 
-<p align="center">
-  <video src="https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4" controls width="88%"></video>
-</p>
+**每个结论，都能回放到原始请求。**
+证据优先的原生 macOS 渗透测试控制台 · Evidence-first offensive console, native on macOS.
 
-<p align="center">
-  ▶ <a href="https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4">Showcase video</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/kvx07/artex-nova/releases/tag/v0.1.0">Release v0.1.0</a>
-</p>
-
-<p align="center">
-  <b>每个结论，都能回放到原始请求。</b><br>
-  Evidence-first offensive console, native on macOS.
-</p>
-
-<p align="center">
+<p>
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-0e1730?logo=apple">
   <img alt="Swift 6" src="https://img.shields.io/badge/Swift-6-4c8dff?logo=swift&logoColor=white">
   <img alt="License AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-0e1730">
   <img alt="App size 4.6 MB" src="https://img.shields.io/badge/app-4.6%20MB-0e1730">
+  <img alt="Self-checks 88" src="https://img.shields.io/badge/self--checks-88-0e1730">
 </p>
+
+<p align="center">
+  <img src="docs/media/graph.gif" alt="探索图谱：卡片式 DAG，边按关系着色" width="92%">
+</p>
+
+**一个进程、一个 SQLite 文件、零外部依赖。** 把 [ARTEX](https://github.com/BaaRai/ARTEX)（Go + Next.js + PostgreSQL + Docker）的引擎不变量用 Swift 6 / SwiftUI / SQLite 重写：不用 Docker，不用 Postgres，不开浏览器，启动几毫秒。
+
+| | |
+|---|---|
+| **双图** | 探索图记推理，资产图记事实，锚点把两者连起来并算覆盖度 |
+| **证据** | 请求/响应全量入库可全文搜索；逐字引用才升 `verified`；一键复测三态回写 |
+| **本机** | 数据只进本地 SQLite；API 只听 127.0.0.1 + Bearer；危险命令默认拒绝 |
+
+```bash
+./scripts/build_app.sh release && open "build/ARTEX Nova.app"
+```
+
+▶ [Showcase video](https://github.com/kvx07/artex-nova/releases/download/v0.1.0/nova-promo.mp4) · [Release v0.1.0](https://github.com/kvx07/artex-nova/releases/tag/v0.1.0)
+
+---
 
 ARTEX Nova 把 [ARTEX](https://github.com/BaaRai/ARTEX)（Go + Next.js + PostgreSQL + Docker）的引擎不变量
 用 Swift 6 / SwiftUI / SQLite 重写成一个原生 macOS 应用：不需要 Docker，不需要 PostgreSQL，也不用开浏览器。
 一个进程、一个 SQLite 文件、零外部依赖，启动只要几毫秒。
 
-![双图引擎](promo/posters/out/graph.jpg)
-
 **试过什么，存在什么，一张图看清。**
 探索图记录每一步的意图和得到的事实，资产图记录发现的服务与端点，锚点把两张图连起来并算出覆盖度。
 规划器只在还有未覆盖的方向时派发任务，没有新方向就停下。
 
-![证据优先](promo/posters/out/evidence.jpg)
-
 **没有原始请求，就没有结论。**
 每个请求和响应都完整入库，可以全文搜索。发现必须逐字引用它绑定的响应，才会升级为已验证。
 一键复测会重放原请求，给出「仍可复现 / 已修复 / 无法确认」三种结论，新响应自动成为证据，原证据不动。
-
-![本机运行，默认拒绝](promo/posters/out/local.jpg)
 
 **一个进程，一个文件，默认拒绝。**
 数据只写进本机的一个 SQLite 文件；本地 API 只监听 127.0.0.1，并且每个请求都要带 Bearer token。
