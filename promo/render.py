@@ -3,16 +3,18 @@
 usage:
   render.py frames OUT_DIR [--fps 30] [--workers 4] [--start S] [--end E]
   render.py stills OUT_DIR t1 t2 ...        # quick previews at given seconds
+  add --html PAGE --size WxH to render another page (e.g. posters/hero_anim.html, 1600x760)
 """
 import argparse, asyncio, pathlib, time
 from playwright.async_api import async_playwright
 
 HERE = pathlib.Path(__file__).resolve().parent
+W, H = 1920, 1080
 URL = (HERE / "film.html").as_uri()
 
 
 async def open_page(browser):
-    page = await browser.new_page(viewport={"width": 1920, "height": 1080}, device_scale_factor=1)
+    page = await browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
     await page.goto(URL)
     await page.wait_for_function("window.renderFrame !== undefined")
     await page.evaluate("document.fonts.ready")
@@ -20,15 +22,16 @@ async def open_page(browser):
     await page.evaluate("""Promise.all([...new Set([...document.querySelectorAll('*')]
         .map(e => getComputedStyle(e).backgroundImage).filter(b => b.startsWith('url('))
         .map(b => b.slice(5, -2)))].map(src => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = src; }))).then(() => 1)""")
-    for t in (0.5, 25, 40, 58):          # warm every scene once (decodes, layer creation)
-        await page.evaluate(f"renderFrame({t})")
+    duration = await page.evaluate("window.DURATION")
+    for k in (0.01, 0.4, 0.65, 0.93):   # warm every scene once (decodes, layer creation)
+        await page.evaluate(f"renderFrame({k * duration})")
     return page
 
 
 async def shoot(page, t, path):
     await page.evaluate(f"renderFrame({t})")
     await page.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-    await page.screenshot(path=str(path), type="png", clip={"x": 0, "y": 0, "width": 1920, "height": 1080})
+    await page.screenshot(path=str(path), type="png", clip={"x": 0, "y": 0, "width": W, "height": H})
 
 
 async def main():
@@ -40,7 +43,13 @@ async def main():
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--start", type=float, default=0)
     ap.add_argument("--end", type=float, default=None)
+    ap.add_argument("--html", default="film.html", help="page to render (exposes renderFrame(t) and DURATION)")
+    ap.add_argument("--size", default="1920x1080")
     a = ap.parse_args()
+    global W, H, URL
+    W, H = map(int, a.size.split("x"))
+    page, _, query = a.html.partition("?")
+    URL = (HERE / page).resolve().as_uri() + (f"?{query}" if query else "")
     out = pathlib.Path(a.out); out.mkdir(parents=True, exist_ok=True)
 
     async with async_playwright() as p:

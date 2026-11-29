@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>ARTEX Nova — animated hero (6 s seamless loop)</title>
+<style>
+  :root { --ink: #060a14; --deep: #0e1730; --text: #f2f5fa;
+          --zh: "PingFang SC", "Noto Sans SC", sans-serif;
+          --en: "SF Pro Display", -apple-system, "Helvetica Neue", sans-serif; }
+  html, body { margin: 0; background: #000; }
+  #hero { position: relative; width: 1600px; height: 760px; overflow: hidden; color: var(--text); font-family: var(--zh);
+          background: radial-gradient(120% 100% at 70% 30%, var(--deep) 0%, #0a1122 45%, var(--ink) 100%);
+          -webkit-font-smoothing: antialiased; }
+  .glow { position: absolute; border-radius: 50%; filter: blur(110px); pointer-events: none; }
+  .stage3d { position: absolute; inset: 0; perspective: 1700px; }
+  .plane { position: absolute; transform-origin: 0 0; transform-style: preserve-3d; }
+  .plane > .img { position: absolute; left: 0; top: 0; background-repeat: no-repeat; }
+  .sheen { position: absolute; left: 0; top: 0; width: 2640px; height: 1720px; border-radius: 48px; overflow: hidden; }
+  .sheen > i { position: absolute; top: -400px; width: 520px; height: 2600px; transform: rotate(18deg);
+               background: linear-gradient(90deg, rgba(150,190,255,0) 0%, rgba(150,190,255,.08) 42%,
+               rgba(215,230,255,.15) 50%, rgba(150,190,255,.08) 58%, rgba(150,190,255,0) 100%); }
+  .panel { position: absolute; left: 0; top: 0; background-repeat: no-repeat; border-radius: 22px;
+           box-shadow: 0 50px 120px rgba(0,0,0,.6), inset 0 0 0 1.5px rgba(255,255,255,.07); }
+  .fadebar { position: absolute; inset: 0; z-index: 5; pointer-events: none;
+             background: linear-gradient(180deg, rgba(6,10,20,.92) 0%, rgba(6,10,20,.55) 34%, rgba(6,10,20,0) 52%,
+             rgba(6,10,20,0) 80%, rgba(6,10,20,.85) 100%); }
+  .copy { position: absolute; left: 0; right: 0; top: 86px; text-align: center; z-index: 10; }
+  .wordmark { font-family: var(--en); font-weight: 600; letter-spacing: -.02em; font-size: 92px; position: relative; display: inline-block; }
+  .wordmark .shine { position: absolute; inset: 0; color: transparent; -webkit-background-clip: text; background-clip: text;
+                     background-repeat: no-repeat; background-size: 40% 100%; }
+  .head { font-size: 34px; margin-top: 20px; font-weight: 500; letter-spacing: .01em; }
+  .en { font-family: var(--en); font-weight: 300; color: #b9c4dc; font-size: 22px; margin-top: 14px; }
+  .vig { position: absolute; inset: 0; pointer-events: none; z-index: 19;
+         background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.5) 100%); }
+</style>
+</head>
+<body>
+<section id="hero">
+  <div class="glow" id="g1" style="width:900px;height:500px;left:350px;top:330px;background:#2b55ff"></div>
+  <div class="glow" id="g2" style="width:600px;height:500px;left:1100px;top:-200px;background:#5b2bff"></div>
+  <div class="stage3d" id="stage"></div>
+  <div class="fadebar"></div>
+  <div class="copy">
+    <div class="wordmark">ARTEX Nova<span class="shine" id="shine">ARTEX Nova</span></div>
+    <div class="head">证据优先的原生 macOS 渗透测试控制台</div>
+    <div class="en">Dual-graph engine. Evidence you can replay. One 4.6 MB app.</div>
+  </div>
+  <div class="vig"></div>
+</section>
+
+<script>
+const IMG_W = 2640, IMG_H = 1720, LOOP = 6;
+const A = n => `../assets/${n}.png`;
+const TAU = Math.PI * 2;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const io = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const el = (tag, cls, parent, style = {}) => { const e = document.createElement(tag); if (cls) e.className = cls;
+  Object.assign(e.style, style); parent.appendChild(e); return e; };
+const stage = document.getElementById('stage');
+
+function panel(img, x, y, w, h) {
+  return el('div', 'panel', stage, { width: w + 'px', height: h + 'px', backgroundImage: `url(${A(img)})`,
+    backgroundSize: `${IMG_W}px ${IMG_H}px`, backgroundPosition: `${-x}px ${-y}px`, filter: 'blur(4px) brightness(.8)' });
+}
+const left = panel('traffic', 476, 256, 1040, 760);
+const right = panel('graph', 1580, 500, 900, 700);
+
+const plane = el('div', 'plane', stage, { width: IMG_W + 'px', height: IMG_H + 'px' });
+const blur = el('div', 'img', plane, { width: IMG_W + 'px', height: IMG_H + 'px', backgroundImage: `url(${A('dashboard')})`, backgroundSize: `${IMG_W}px ${IMG_H}px` });
+const sharp = el('div', 'img', plane, { width: IMG_W + 'px', height: IMG_H + 'px', backgroundImage: `url(${A('dashboard')})`, backgroundSize: `${IMG_W}px ${IMG_H}px` });
+const sheenBox = el('div', 'sheen', plane);
+const sheen = el('i', '', sheenBox);
+const SCALE = .46;
+// ?lite: locked camera and focus, no glow breathing (much smaller GIF); sheen, glint and parallax stay.
+const LITE = new URLSearchParams(location.search).has('lite');
+blur.style.filter = `blur(${8 / SCALE}px) brightness(.85)`;
+
+// Every motion is periodic in LOOP so frame N == frame 0.
+function renderFrame(t) {
+  const ph = TAU * t / LOOP;
+  // camera: slow figure-eight sway of the main window
+  const amp = LITE ? 0 : 1;
+  const ry = amp * 3.2 * Math.sin(ph), rx = 24 + amp * 1.6 * Math.cos(ph), bob = amp * 6 * Math.sin(2 * ph);
+  plane.style.left = '800px'; plane.style.top = (590 + bob) + 'px';
+  plane.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg) scale(${SCALE}) translate(-1320px, -640px)`;
+  // rack focus drifting across the window, opposite to the sway
+  const fx = 1320 - amp * 520 * Math.sin(ph), fy = 560 + amp * 60 * Math.cos(ph);
+  const m = `radial-gradient(ellipse 1250px 690px at ${fx}px ${fy}px, #000 40%, transparent 100%)`;
+  sharp.style.webkitMaskImage = m;
+  // side panels drift against the main window (parallax)
+  left.style.transform = `translate3d(${-120 - 14 * Math.sin(ph)}px, ${380 + 6 * Math.cos(ph)}px, -620px) rotateX(20deg) rotateY(${28 - 2 * Math.sin(ph)}deg) scale(.55)`;
+  right.style.transform = `translate3d(${1260 - 14 * Math.sin(ph)}px, ${360 - 6 * Math.cos(ph)}px, -620px) rotateX(20deg) rotateY(${-28 - 2 * Math.sin(ph)}deg) scale(.6)`;
+  // light sheen across the glass, 1.0–3.4 s; parked off the window otherwise
+  const k = io(seg(t, 1.0, 3.4));
+  sheen.style.left = (-1100 + k * 4300) + 'px';
+  // glint across the wordmark, right after the sheen leaves the window
+  const g = io(seg(t, 3.3, 4.5));
+  const shine = document.getElementById('shine');
+  shine.style.backgroundImage = 'linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(190,215,255,.95) 50%, rgba(255,255,255,0) 100%)';
+  shine.style.backgroundPosition = `${-60 + g * 220}% 0`;
+  shine.style.opacity = g > 0 && g < 1 ? 1 : 0;
+  // breathing glow
+  document.getElementById('g1').style.opacity = .22 + amp * .06 * Math.sin(ph);
+  document.getElementById('g2').style.opacity = .14 + amp * .04 * Math.cos(ph);
+}
+window.renderFrame = renderFrame;
+window.DURATION = LOOP;
+renderFrame(0);
+</script>
+</body>
+</html>

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="promo/posters/out/hero.jpg" alt="ARTEX Nova：证据优先的原生 macOS 渗透测试控制台" width="100%">
+  <img src="promo/posters/out/hero-cinematic.gif" alt="ARTEX Nova：证据优先的原生 macOS 渗透测试控制台" width="100%">
 </p>
 
 <p align="center">
