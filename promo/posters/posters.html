@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>ARTEX Nova — posters</title>
+<style>
+  :root {
+    --ink: #060a14; --deep: #0e1730; --signal: #4c8dff; --text: #f2f5fa; --muted: #8c97ad;
+    --zh: "PingFang SC", "Noto Sans SC", sans-serif;
+    --en: "SF Pro Display", "SF Pro Text", -apple-system, "Helvetica Neue", sans-serif;
+  }
+  html, body { margin: 0; background: #000; }
+  body { display: flex; flex-direction: column; gap: 40px; align-items: flex-start; padding: 0; }
+  .poster { position: relative; overflow: hidden; color: var(--text); font-family: var(--zh);
+            background: radial-gradient(120% 100% at 70% 30%, var(--deep) 0%, #0a1122 45%, var(--ink) 100%);
+            -webkit-font-smoothing: antialiased; }
+  .poster .glow { position: absolute; border-radius: 50%; filter: blur(110px); opacity: .22; pointer-events: none; }
+  .poster .grain { position: absolute; inset: 0; background-image: url(../assets/grain.png); opacity: .05;
+                   mix-blend-mode: overlay; pointer-events: none; z-index: 20; }
+  .poster .vig { position: absolute; inset: 0; pointer-events: none; z-index: 19;
+                 background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.5) 100%); }
+  .stage3d { position: absolute; inset: 0; perspective: 1700px; }
+  .plane { position: absolute; transform-origin: 0 0; transform-style: preserve-3d; }
+  .plane > .img { position: absolute; left: 0; top: 0; background-repeat: no-repeat; }
+  .plane > .sharp { -webkit-mask-repeat: no-repeat; }
+  .mark { position: absolute; width: 2px; height: 2px; }
+  .panel { position: absolute; background-repeat: no-repeat; border-radius: 22px;
+           box-shadow: 0 50px 120px rgba(0,0,0,.6), inset 0 0 0 1.5px rgba(255,255,255,.07); }
+  .copy { position: absolute; z-index: 10; }
+  .wordmark { font-family: var(--en); font-weight: 600; letter-spacing: -.02em; }
+  .head { font-weight: 600; letter-spacing: .01em; line-height: 1.22; }
+  .body { color: var(--muted); font-weight: 400; line-height: 1.75; }
+  .en { font-family: var(--en); font-weight: 300; color: #b9c4dc; letter-spacing: .01em; }
+  .fine { font-size: 15px; color: #66708a; }
+  svg.wire { position: absolute; inset: 0; z-index: 9; overflow: visible; pointer-events: none; }
+  .scrim { position: absolute; inset: 0; z-index: 6; pointer-events: none;
+           background: linear-gradient(90deg, rgba(6,10,20,.97) 0%, rgba(6,10,20,.88) 30%, rgba(6,10,20,.35) 46%, rgba(6,10,20,0) 58%); }
+  .icon { position: absolute; z-index: 10; filter: drop-shadow(0 18px 40px rgba(60,120,255,.35)); }
+</style>
+</head>
+<body>
+
+<!-- 1 · GitHub social preview 1280×640 -->
+<section class="poster" id="p-social" style="width:1280px;height:640px">
+  <div class="glow" style="width:620px;height:520px;left:620px;top:-120px;background:#2b55ff"></div>
+  <div class="stage3d" data-shot="social"></div>
+  <div class="scrim"></div>
+  <img class="icon" src="../assets/icon.png" style="left:88px;top:118px;width:76px;height:76px">
+  <div class="copy" style="left:88px;top:214px;width:520px">
+    <div class="wordmark" style="font-size:66px">ARTEX Nova</div>
+    <div class="head" style="font-size:31px;margin-top:22px">每个结论，都能回放到原始请求。</div>
+    <div class="en" style="font-size:21px;margin-top:14px">Evidence-first offensive console, native on macOS.</div>
+    <div class="body" style="font-size:17px;margin-top:40px;color:#7d89a3">Swift 6 + SwiftUI + SQLite，单进程，4.6 MB</div>
+  </div>
+  <div class="vig"></div><div class="grain"></div>
+</section>
+
+<!-- 2 · README hero 1600×760 -->
+<section class="poster" id="p-hero" style="width:1600px;height:760px">
+  <div class="glow" style="width:900px;height:500px;left:350px;top:330px;background:#2b55ff"></div>
+  <div class="glow" style="width:600px;height:500px;left:1100px;top:-200px;background:#5b2bff;opacity:.14"></div>
+  <div class="stage3d" data-shot="hero"></div>
+  <div style="position:absolute;inset:0;z-index:5;background:linear-gradient(180deg, rgba(6,10,20,.92) 0%, rgba(6,10,20,.55) 34%, rgba(6,10,20,0) 52%, rgba(6,10,20,0) 80%, rgba(6,10,20,.85) 100%)"></div>
+  <div class="copy" style="left:0;right:0;top:86px;text-align:center">
+    <div class="wordmark" style="font-size:92px">ARTEX Nova</div>
+    <div class="head" style="font-size:34px;margin-top:20px;font-weight:500">证据优先的原生 macOS 渗透测试控制台</div>
+    <div class="en" style="font-size:22px;margin-top:14px">Dual-graph engine. Evidence you can replay. One 4.6 MB app.</div>
+  </div>
+  <div class="vig"></div><div class="grain"></div>
+</section>
+
+<!-- 3 · Dual graph 1600×1000 -->
+<section class="poster" id="p-graph" style="width:1600px;height:1000px">
+  <div class="glow" style="width:900px;height:700px;left:700px;top:150px;background:#2b55ff"></div>
+  <div class="stage3d" data-shot="graph"></div>
+  <div class="scrim"></div>
+  <svg class="wire" data-wire="graph"></svg>
+  <div class="copy" style="left:110px;top:150px;width:460px">
+    <div class="head" style="font-size:54px">试过什么，<br>存在什么，<br>一张图看清。</div>
+    <div class="en" style="font-size:22px;margin-top:22px">Two graphs, one chain of evidence.</div>
+    <div class="body" style="font-size:19px;margin-top:44px">探索图记录每一步的意图和得到的事实，资产图记录发现的服务与端点。锚点把两张图连起来，覆盖度随之算出。</div>
+    <div class="body" style="font-size:19px;margin-top:20px">没有新方向时，规划器停止派发，任务自然收敛。</div>
+  </div>
+  <div class="copy fine" id="graph-anchor" style="left:110px;top:870px">图中节点来自对 example.com 的一次真实被动指纹任务</div>
+  <div class="vig"></div><div class="grain"></div>
+</section>
+
+<!-- 4 · Evidence first 1600×1000 -->
+<section class="poster" id="p-evidence" style="width:1600px;height:1000px">
+  <div class="glow" style="width:800px;height:700px;left:760px;top:120px;background:#2b55ff"></div>
+  <div class="stage3d" data-shot="evidence"></div>
+  <div class="scrim"></div>
+  <svg class="wire" data-wire="evidence"></svg>
+  <div class="copy" style="left:110px;top:170px;width:470px">
+    <div class="head" style="font-size:54px">没有原始请求，<br>就没有结论。</div>
+    <div class="en" style="font-size:22px;margin-top:22px">No request, no finding.</div>
+    <div class="body" style="font-size:19px;margin-top:44px">每个请求和响应都完整入库，可全文搜索。发现必须逐字引用它绑定的响应，才会升级为已验证。</div>
+    <div class="body" style="font-size:19px;margin-top:20px">一键复测会重放原请求，给出仍可复现、已修复或无法确认，新响应自动成为证据。</div>
+  </div>
+  <div class="vig"></div><div class="grain"></div>
+</section>
+
+<!-- 5 · Local & fail-closed 1600×1000 -->
+<section class="poster" id="p-local" style="width:1600px;height:1000px">
+  <div class="glow" style="width:800px;height:700px;left:760px;top:180px;background:#2b55ff"></div>
+  <div class="stage3d" data-shot="local"></div>
+  <div class="scrim"></div>
+  <svg class="wire" data-wire="local"></svg>
+  <div class="copy" style="left:110px;top:170px;width:480px">
+    <div class="head" style="font-size:54px">一个进程，<br>一个文件，<br>默认拒绝。</div>
+    <div class="en" style="font-size:22px;margin-top:22px">Local by default. Fail-closed by design.</div>
+    <div class="body" style="font-size:19px;margin-top:44px">数据只写进本机的一个 SQLite 文件，本地 API 只监听 127.0.0.1，并要求 Bearer token。</div>
+    <div class="body" style="font-size:19px;margin-top:20px">危险命令硬性拒绝，拒绝规则优先于放行；审批超时，按拒绝处理。</div>
+  </div>
+  <div class="vig"></div><div class="grain"></div>
+</section>
+
+<!-- 6 · Vertical share poster 1080×1350 -->
+<section class="poster" id="p-vertical" style="width:1080px;height:1350px">
+  <div class="glow" style="width:900px;height:700px;left:200px;top:700px;background:#2b55ff"></div>
+  <div class="stage3d" data-shot="vertical"></div>
+  <div style="position:absolute;inset:0;z-index:5;background:linear-gradient(180deg, rgba(6,10,20,.95) 0%, rgba(6,10,20,.6) 38%, rgba(6,10,20,0) 55%)"></div>
+  <img class="icon" src="../assets/icon.png" style="left:96px;top:120px;width:96px;height:96px">
+  <div class="copy" style="left:96px;top:250px;width:860px">
+    <div class="wordmark" style="font-size:104px">ARTEX Nova</div>
+    <div class="head" style="font-size:44px;margin-top:26px">证据优先的<br>原生 macOS 渗透测试控制台</div>
+    <div class="en" style="font-size:24px;margin-top:22px">Evidence-first offensive console, native on macOS.</div>
+  </div>
+  <div class="copy fine" style="left:96px;bottom:70px;font-size:18px;color:#7d89a3;z-index:12">开源，AGPL-3.0。仅用于已获授权的安全测试。</div>
+  <div class="vig"></div><div class="grain"></div>
+</section>
+
+<script>
+const IMG_W = 2640, IMG_H = 1720;
+const A = n => `../assets/${n}.png`;
+const el = (tag, cls, parent, style = {}) => { const e = document.createElement(tag); if (cls) e.className = cls;
+  Object.assign(e.style, style); parent.appendChild(e); return e; };
+
+// Screenshot plane with depth of field. (sx, sy) = where image point (cx, cy) lands on the poster,
+// `scale` = poster px per image px. Focus ellipse is in image px.
+function plane(stage, img, o) {
+  const p = el('div', 'plane', stage, { width: IMG_W + 'px', height: IMG_H + 'px', left: o.sx + 'px', top: o.sy + 'px' });
+  for (const kind of ['blur', 'sharp']) {
+    const d = el('div', 'img ' + kind, p, { width: IMG_W + 'px', height: IMG_H + 'px',
+      backgroundImage: `url(${A(img)})`, backgroundSize: `${IMG_W}px ${IMG_H}px` });
+    if (kind === 'blur') d.style.filter = `blur(${(o.blur ?? 12) / o.scale}px) brightness(.85)`;
+    else {
+      const r = o.fr, m = `radial-gradient(ellipse ${r}px ${r * (o.fasp ?? .6)}px at ${o.fx}px ${o.fy}px, #000 40%, transparent 100%)`;
+      d.style.webkitMaskImage = m;
+    }
+  }
+  p.style.transform = `translateZ(${o.tz || 0}px) rotateX(${o.rx || 0}deg) rotateY(${o.ry || 0}deg) rotateZ(${o.rz || 0}deg) scale(${o.scale}) translate(${-o.cx}px, ${-o.cy}px)`;
+  return p;
+}
+// Invisible marker inside a plane at image coords — its screen position anchors an evidence wire.
+function mark(p, x, y) { return el('div', 'mark', p, { left: x + 'px', top: y + 'px' }); }
+function panel(stage, img, x, y, w, h, t) {
+  const e = el('div', 'panel', stage, { width: w + 'px', height: h + 'px', left: '0px', top: '0px',
+    backgroundImage: `url(${A(img)})`, backgroundSize: `${IMG_W}px ${IMG_H}px`, backgroundPosition: `${-x}px ${-y}px` });
+  e.style.transform = t; return e;
+}
+
+const shots = {
+  social(s) {
+    plane(s, 'dashboard', { sx: 1060, sy: 380, cx: 1000, cy: 560, scale: .5, rx: 10, ry: -26, rz: -3, blur: 10, fx: 1000, fy: 520, fr: 1100, fasp: .7 });
+  },
+  hero(s) {
+    const c = 'translate3d';
+    panel(s, 'traffic', 476, 256, 1040, 760, `${c}(-120px, 380px, -620px) rotateX(20deg) rotateY(28deg) scale(.55)`).style.filter = 'blur(4px) brightness(.8)';
+    panel(s, 'graph', 1580, 500, 900, 700, `${c}(1260px, 360px, -620px) rotateX(20deg) rotateY(-28deg) scale(.6)`).style.filter = 'blur(4px) brightness(.8)';
+    plane(s, 'dashboard', { sx: 800, sy: 590, cx: 1320, cy: 640, scale: .46, rx: 24, ry: 0, blur: 8, fx: 1320, fy: 560, fr: 1400, fasp: .55 });
+  },
+  graph(s, wire) {
+    const p = plane(s, 'graph', { sx: 1130, sy: 560, cx: 1500, cy: 930, scale: .62, rx: 8, ry: -24, rz: -2, blur: 12, fx: 1650, fy: 950, fr: 1050, fasp: .62 });
+    wire.push({ from: [462, 316], to: mark(p, 1785, 935), ring: 22 });   // the GET https://example.com/ intent
+  },
+  evidence(s, wire) {
+    const p = plane(s, 'retest', { sx: 1130, sy: 540, cx: 2000, cy: 700, scale: .74, rx: 10, ry: -22, rz: -2, blur: 14, fx: 2150, fy: 700, fr: 720, fasp: .8 });
+    wire.push({ from: [462, 270], to: mark(p, 2088, 702), ring: 24 });   // "Still reproducible"
+  },
+  local(s, wire) {
+    const p = plane(s, 'intercept', { sx: 1270, sy: 560, cx: 1300, cy: 760, scale: .72, rx: 8, ry: -28, rz: -2, blur: 12, fx: 900, fy: 840, fr: 900, fasp: .6 });
+    wire.push({ from: [412, 336], to: mark(p, 548, 856), ring: 20 });   // Deny  rm -rf /
+  },
+  vertical(s) {
+    plane(s, 'graph', { sx: 620, sy: 1040, cx: 1500, cy: 950, scale: .5, rx: 26, ry: -18, rz: -6, blur: 12, fx: 1500, fy: 900, fr: 1100, fasp: .6 });
+  },
+};
+
+document.querySelectorAll('.stage3d').forEach(st => {
+  const wires = [];
+  shots[st.dataset.shot](st, wires);
+  st._wires = wires;
+});
+
+// Draw evidence wires once layout has settled.
+function drawWires() {
+  document.querySelectorAll('.poster').forEach(poster => {
+    const st = poster.querySelector('.stage3d'), svg = poster.querySelector('svg.wire');
+    if (!svg || !st._wires.length) return;
+    const pr = poster.getBoundingClientRect();
+    const NS = 'http://www.w3.org/2000/svg';
+    svg.setAttribute('viewBox', `0 0 ${pr.width} ${pr.height}`);
+    svg.setAttribute('width', pr.width); svg.setAttribute('height', pr.height);
+    svg.innerHTML = `<defs><filter id="g-${poster.id}" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+    for (const w of st._wires) {
+      const r = w.to.getBoundingClientRect();
+      const tx = r.left - pr.left + 1, ty = r.top - pr.top + 1;
+      const [fx, fy] = w.from;
+      const mx = fx + (tx - fx) * .45;
+      const d = `M ${fx} ${fy} H ${mx} C ${mx + 60} ${fy}, ${tx - 140} ${ty}, ${tx - w.ring - 4} ${ty}`;
+      const op = w.faint ? .45 : 1;
+      svg.insertAdjacentHTML('beforeend', `
+        <g filter="url(#g-${poster.id})" opacity="${op}">
+          <path d="${d}" fill="none" stroke="#4c8dff" stroke-width="2"/>
+          <circle cx="${fx}" cy="${fy}" r="4" fill="#4c8dff"/>
+          <circle cx="${tx}" cy="${ty}" r="${w.ring}" fill="none" stroke="#8fb6ff" stroke-width="2"/>
+        </g>`);
+    }
+  });
+}
+window.addEventListener('load', () => requestAnimationFrame(() => requestAnimationFrame(drawWires)));
+</script>
+</body>
+</html>

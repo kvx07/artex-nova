@@ -1,0 +1,16 @@
+# Build products
+.build/
+build/
+*.app
+
+# Local data
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+nova.sqlite*
+
+# Only the final promo is tracked; the silent render is an intermediate artifact.
+promo/out/nova-promo-silent.mp4
+
+# macOS
+.DS_Store

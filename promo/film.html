@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>ARTEX Nova — promo</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: #05070c;
+           font-family: "PingFang SC", "Noto Sans SC", -apple-system, sans-serif; color: #fff; }
+  .layer { position: absolute; inset: 0; }
+  #bg { background: radial-gradient(120% 90% at 50% 40%, #121a2b 0%, #080b13 55%, #030408 100%); }
+  #bgimg { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; background-size: cover;
+           background-position: center; filter: blur(70px) saturate(1.2); opacity: 0; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(90px); mix-blend-mode: screen; }
+  #world { perspective: 1700px; perspective-origin: 50% 50%; }
+  .scene { position: absolute; inset: 0; display: none; transform-style: preserve-3d; }
+  .plane { position: absolute; left: 960px; top: 540px; transform-origin: 0 0; transform-style: preserve-3d; }
+  .plane > .img { position: absolute; left: 0; top: 0; background-repeat: no-repeat; }
+  .plane > .sharp { -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+  .panel { position: absolute; left: 960px; top: 540px; background-repeat: no-repeat; border-radius: 26px;
+           box-shadow: 0 40px 120px rgba(0,0,0,.65), 0 0 0 2px rgba(255,255,255,.06) inset; }
+  .cover { position: absolute; background: #333334; }
+  .scan { position: absolute; width: 220px; background: linear-gradient(90deg, rgba(90,150,255,0) 0%,
+          rgba(90,150,255,.06) 70%, rgba(120,175,255,.22) 97%, rgba(190,220,255,.55) 99.3%, rgba(90,150,255,0) 100%); }
+  .title { position: absolute; left: 0; right: 0; text-align: center; white-space: nowrap; }
+  #fade { background: #000; opacity: 0; }
+  #flash { background: #cfe0ff; opacity: 0; mix-blend-mode: screen; }
+  #sweep { opacity: 0; mix-blend-mode: screen; }
+  #vignette { background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.55) 100%); }
+  #grain { background-image: url(assets/grain.png); opacity: .07; mix-blend-mode: overlay; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg" class="layer">
+    <div id="bgimg"></div>
+    <div class="blob" id="b1" style="width:900px;height:700px;background:#2a4cff;"></div>
+    <div class="blob" id="b2" style="width:800px;height:800px;background:#6a2bff;"></div>
+  </div>
+  <div id="world" class="layer"></div>
+  <div id="sweep" class="layer"></div>
+  <div id="flash" class="layer"></div>
+  <div id="vignette" class="layer"></div>
+  <div id="grain" class="layer"></div>
+  <div id="fade" class="layer"></div>
+</div>
+
+<script>
+// ───────── helpers ─────────
+const W = 1920, H = 1080, IMG_W = 2640, IMG_H = 1720;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const ease = {
+  io: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,      // easeInOutCubic
+  out: t => 1 - Math.pow(1 - t, 3),
+  expo: t => t >= 1 ? 1 : 1 - Math.pow(2, -10 * t),
+  sine: t => -(Math.cos(Math.PI * t) - 1) / 2,
+};
+const $ = id => document.getElementById(id);
+const el = (tag, cls, parent, style = {}) => {
+  const e = document.createElement(tag); if (cls) e.className = cls;
+  Object.assign(e.style, style); parent.appendChild(e); return e;
+};
+const A = name => `assets/${name}.png`;
+const world = $('world');
+
+// A full-window screenshot plane with depth-of-field: blurred copy under a sharp copy masked to a focus ellipse.
+function makePlane(scene, img, w = IMG_W, h = IMG_H) {
+  const p = el('div', 'plane', scene, { width: w + 'px', height: h + 'px' });
+  const blur = el('div', 'img', p, { width: w + 'px', height: h + 'px', backgroundImage: `url(${A(img)})`, backgroundSize: `${w}px ${h}px` });
+  const sharp = el('div', 'img sharp', p, { width: w + 'px', height: h + 'px', backgroundImage: `url(${A(img)})`, backgroundSize: `${w}px ${h}px` });
+  return { p, blur, sharp, w, h };
+}
+// Camera onto a plane: (cx, cy) in image px lands at screen centre, `vw` image px span the frame width.
+function setPlane(pl, o) {
+  const s = W / o.vw;
+  pl.p.style.transform =
+    `translateZ(${o.tz || 0}px) rotateX(${o.rx || 0}deg) rotateY(${o.ry || 0}deg) rotateZ(${o.rz || 0}deg) scale(${s}) translate(${-o.cx}px, ${-o.cy}px)`;
+  pl.p.style.opacity = o.op ?? 1;
+  const b = (o.blur ?? 12) / s;
+  pl.blur.style.filter = `blur(${b.toFixed(2)}px) brightness(.9)`;
+  const fx = o.fx ?? o.cx, fy = o.fy ?? o.cy, r = (o.fr ?? o.vw * 0.42);
+  const m = `radial-gradient(ellipse ${r}px ${r * (o.fasp ?? 0.6)}px at ${fx}px ${fy}px, #000 35%, transparent 100%)`;
+  pl.sharp.style.webkitMaskImage = m; pl.sharp.style.maskImage = m;
+}
+// A cropped card from a screenshot, floating as its own panel.
+function makePanel(scene, img, x, y, w, h) {
+  const e = el('div', 'panel', scene, {
+    width: w + 'px', height: h + 'px', backgroundImage: `url(${A(img)})`,
+    backgroundSize: `${IMG_W}px ${IMG_H}px`, backgroundPosition: `${-x}px ${-y}px`,
+    marginLeft: (-w / 2) + 'px', marginTop: (-h / 2) + 'px',
+  });
+  return e;
+}
+function interp(keys, t) {           // keys: [{t, ...vals}], eased between consecutive keys
+  if (t <= keys[0].t) return { ...keys[0] };
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i], b = keys[i + 1];
+    if (t <= b.t) {
+      const k = (b.e || ease.io)(seg(t, a.t, b.t)); const o = {};
+      for (const key in a) if (typeof a[key] === 'number') o[key] = lerp(a[key], b[key] ?? a[key], k);
+      return o;
+    }
+  }
+  return { ...keys[keys.length - 1] };
+}
+
+// ───────── scenes ─────────
+const scenes = [];
+function scene(t0, t1, build, update, bgImg) {
+  const root = el('div', 'scene', world);
+  const ctx = build(root);
+  scenes.push({ t0, t1, root, ctx, update, bgImg });
+}
+
+// Timeline locked to a 106 BPM grid (beat 0.566 s, downbeat 3.55 s), drop at 39.18 s, end hit at 57.3 s.
+const BEAT = 60 / 106, G = n => 3.55 + n * BEAT, DROP = 39.18, D = n => DROP + n * BEAT, END = 57.3;
+
+// S1: macro on the brand mark, rising out of black
+scene(0, G(4), r => ({ pl: makePlane(r, 'dashboard') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 150, cy: 150, vw: 600, rx: 22, ry: -34, rz: -7, blur: 18 },
+    { t: d, cx: 310, cy: 250, vw: 1000, rx: 15, ry: -25, rz: -5, blur: 14, e: ease.sine },
+  ], t);
+  setPlane(c.pl, { ...o, fx: 170, fy: 160, fr: 320 + t * 30 });
+}, 'dashboard');
+
+// S2: tracking down the navigation
+scene(G(4), G(12), r => ({ pl: makePlane(r, 'dashboard') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 230, cy: 300, vw: 1050, rx: 30, ry: 28, rz: 5, blur: 16 },
+    { t: d, cx: 260, cy: 1080, vw: 1150, rx: 24, ry: 22, rz: 3, blur: 16 },
+  ], t);
+  setPlane(c.pl, { ...o, fx: 180, fr: 420, fasp: .75 });
+}, 'dashboard');
+
+// S3: sweep across the stat tiles
+scene(G(12), G(20), r => ({ pl: makePlane(r, 'dashboard') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 760, cy: 380, vw: 1250, rx: 12, ry: -26, rz: -3, blur: 18 },
+    { t: d, cx: 2250, cy: 420, vw: 1450, rx: 8, ry: -16, rz: -2, blur: 18 },
+  ], t);
+  setPlane(c.pl, { ...o, fr: 620, fasp: .5 });
+}, 'dashboard');
+
+// S4: the intent queue rolling past
+scene(G(20), G(28), r => ({ pl: makePlane(r, 'task') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 1150, cy: 560, vw: 1700, rx: 34, ry: -14, rz: -4, blur: 16 },
+    { t: d, cx: 1350, cy: 1400, vw: 1900, rx: 26, ry: -8, rz: -2, blur: 16 },
+  ], t);
+  setPlane(c.pl, { ...o, fr: 900, fasp: .45 });
+}, 'task');
+
+// Title cards (giant drifting wordmark behind, caption blurs in front)
+function titleScene(t0, t1, zh, en, giant) {
+  scene(t0, t1, r => {
+    const g = el('div', 'title', r, { top: '160px', fontSize: '760px', fontWeight: 800, letterSpacing: '-30px',
+      color: 'rgba(255,255,255,.05)', fontFamily: '"SF Pro Display", "PingFang SC", sans-serif' });
+    g.textContent = giant;
+    const a = el('div', 'title', r, { top: '440px', fontSize: '112px', fontWeight: 600, letterSpacing: '10px' });
+    a.textContent = zh;
+    const b = el('div', 'title', r, { top: '610px', fontSize: '34px', fontWeight: 400, letterSpacing: '8px', color: 'rgba(200,215,255,.75)' });
+    b.textContent = en;
+    return { g, a, b };
+  }, (c, t, d) => {
+    c.g.style.transform = `translateX(${lerp(260, -260, t / d)}px)`;
+    const k = ease.out(seg(t, 0.05, 0.8)), out = ease.io(seg(t, d - .35, d));
+    c.a.style.filter = `blur(${(1 - k) * 22 + out * 14}px)`; c.a.style.opacity = k * (1 - out);
+    c.a.style.letterSpacing = `${lerp(34, 10, k)}px`;
+    const k2 = ease.out(seg(t, 0.35, 1.0));
+    c.b.style.filter = `blur(${(1 - k2) * 10}px)`; c.b.style.opacity = k2 * (1 - out);
+  }, null);
+}
+titleScene(G(28), G(32), '双图引擎', 'DUAL-GRAPH ENGINE', 'NOVA');
+
+// S6: exploration graph grows root → leaves
+scene(G(32), G(44), r => {
+  const pl = makePlane(r, 'graph');
+  const cover = el('div', 'cover', pl.p, { left: '0px', top: '250px', width: '10px', height: '1440px' });
+  const scan = el('div', 'scan', pl.p, { top: '250px', height: '1440px' });
+  return { pl, cover, scan };
+}, (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 1150, cy: 1090, vw: 1250, rx: 14, ry: -26, rz: -3, blur: 16 },
+    { t: d, cx: 1650, cy: 960, vw: 2750, rx: 6, ry: -10, rz: -1, blur: 10 },
+  ], t);
+  setPlane(c.pl, { ...o, fr: o.vw * .55, fasp: .6 });
+  const x = lerp(1150, 2660, ease.sine(seg(t, 0.2, d - 1.6)));
+  c.cover.style.left = x + 'px';
+  c.cover.style.width = Math.max(0, 2630 - x) + 'px';
+  c.scan.style.left = (x - 220) + 'px';
+  c.scan.style.opacity = 1 - seg(t, d - 1.9, d - 1.4);
+}, 'graph');
+
+titleScene(G(44), G(48), '证据优先', 'EVIDENCE FIRST', 'POE 3');
+
+// S8: evidence quote → retest verdict
+scene(G(48), G(54), r => ({ pl: makePlane(r, 'retest') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 950, cy: 330, vw: 1350, rx: 16, ry: -24, rz: -3, blur: 18, fx: 900, fy: 230 },
+    { t: 1.2, cx: 1050, cy: 520, vw: 1300, rx: 14, ry: -22, rz: -3, blur: 18, fx: 750, fy: 600, e: ease.sine },
+    { t: 2.3, cx: 2300, cy: 760, vw: 1000, rx: 10, ry: -14, rz: -2, blur: 20, fx: 2250, fy: 730, e: ease.io },
+    { t: d, cx: 2320, cy: 740, vw: 900, rx: 8, ry: -10, rz: -1, blur: 20, fx: 2250, fy: 720, e: ease.sine },
+  ], t);
+  setPlane(c.pl, { ...o, fr: o.vw * .42, fasp: .55 });
+}, 'retest');
+
+// S9a (break): every request on record
+scene(G(54), 36.94, r => ({ pl: makePlane(r, 'traffic') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 980, cy: 380, vw: 1500, rx: 34, ry: 20, rz: 4, blur: 16 },
+    { t: d, cx: 1050, cy: 1300, vw: 1600, rx: 30, ry: 16, rz: 3, blur: 16, e: ease.sine },
+  ], t);
+  setPlane(c.pl, { ...o, fr: 720, fasp: .5 });
+}, 'traffic');
+
+// S9b (break): argv rules — allow / deny / ask
+scene(36.94, DROP, r => ({ pl: makePlane(r, 'intercept') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 900, cy: 760, vw: 1350, rx: 12, ry: -30, rz: -4, blur: 18 },
+    { t: d, cx: 1250, cy: 820, vw: 1450, rx: 10, ry: -22, rz: -3, blur: 18, e: ease.sine },
+  ], t);
+  setPlane(c.pl, { ...o, fx: 760, fr: 640, fasp: .6 });
+}, 'intercept');
+
+// S10 (drop): the console explodes into floating panels
+const CROPS = [
+  ['dashboard', 478, 270, 507, 192], ['dashboard', 1013, 270, 507, 192], ['dashboard', 1548, 270, 507, 192],
+  ['dashboard', 2083, 270, 507, 192], ['dashboard', 1993, 515, 597, 605], ['dashboard', 478, 765, 1480, 281],
+  ['retest', 2028, 326, 554, 214], ['retest', 2028, 602, 554, 262], ['retest', 484, 1004, 1508, 460],
+  ['traffic', 2080, 790, 496, 582], ['traffic', 476, 256, 1040, 760], ['intercept', 480, 448, 2108, 636],
+  ['task', 2033, 475, 559, 409], ['agents', 480, 210, 1036, 262], ['report', 544, 224, 1552, 1272],
+  ['agents', 1554, 210, 1036, 262],
+];
+const SLOTS = [
+  [-760, -360, -300], [-260, -440, -520], [260, -440, -520], [760, -360, -300],
+  [930, 60, -200], [0, 420, -380], [-930, 40, -220], [-780, 380, -600],
+  [700, 420, -650], [1180, -260, -900], [-1220, -180, -950], [0, -620, -1100],
+  [1300, 300, -1200], [-1350, 420, -1250], [520, -80, -1500], [-560, -60, -1450],
+];
+scene(DROP, D(8), r => {
+  const rig = el('div', '', r, { position: 'absolute', inset: 0, transformStyle: 'preserve-3d' });
+  const panels = CROPS.map(([img, x, y, w, h]) => ({ e: makePanel(rig, img, x, y, w, h), w, h }));
+  const main = makePanel(rig, 'dashboard', 0, 0, IMG_W, IMG_H);
+  main.style.borderRadius = '40px';
+  return { rig, panels, main };
+}, (c, t, d) => {
+  const rot = lerp(-10, 9, ease.sine(seg(t, 0, d)));
+  const dolly = lerp(-250, 140, ease.sine(seg(t, 0, d)));
+  c.rig.style.transform = `translateZ(${dolly}px) rotateX(${lerp(6, 2, t / d)}deg) rotateY(${rot}deg)`;
+  const ms = lerp(0.6, 0.34, ease.expo(seg(t, 0, 1.2)));
+  c.main.style.transform = `translateZ(0px) scale(${ms})`;
+  c.panels.forEach((p, i) => {
+    const k = ease.expo(seg(t, 0.06 + i * 0.03, 1.4 + i * 0.03));
+    const [sx, sy, sz] = SLOTS[i];
+    const sc = 0.56 * (i < 9 ? 1 : 0.85);
+    const x = lerp(0, sx, k), y = lerp(0, sy, k), z = lerp(-40, sz, k);
+    const drift = Math.sin(t * 0.9 + i) * 10;
+    p.e.style.transform = `translate3d(${x}px, ${y + drift}px, ${z}px) rotateY(${-sx / 90}deg) scale(${sc})`;
+    p.e.style.opacity = clamp(k * 1.6);
+    const depthBlur = Math.max(0, (-z - 450) / 140) + (1 - k) * 6;
+    p.e.style.filter = `blur(${depthBlur.toFixed(1)}px) brightness(${lerp(.75, 1, k)})`;
+  });
+}, 'dashboard');
+
+// S11: four agents — planner, worker, retester, reporter
+scene(D(8), D(16), r => ({ pl: makePlane(r, 'agents') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 900, cy: 340, vw: 1300, rx: 16, ry: -26, rz: -3, blur: 18 },
+    { t: d * .5, cx: 1900, cy: 360, vw: 1400, rx: 14, ry: -20, rz: -2, blur: 18 },
+    { t: d, cx: 1500, cy: 640, vw: 1900, rx: 20, ry: -12, rz: -2, blur: 16 },
+  ], t);
+  setPlane(c.pl, { ...o, fr: o.vw * .55, fasp: .55 });
+}, 'agents');
+
+// S12: the report, ready to ship
+scene(D(16), D(24), r => ({ pl: makePlane(r, 'report') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 1050, cy: 560, vw: 1500, rx: 30, ry: 14, rz: 4, blur: 16 },
+    { t: d, cx: 1150, cy: 1250, vw: 1700, rx: 24, ry: 8, rz: 2, blur: 16 },
+  ], t);
+  setPlane(c.pl, { ...o, fr: 760, fasp: .5 });
+}, 'report');
+
+// S13: hero — the whole console turns to face us
+scene(D(24), END, r => ({ pl: makePlane(r, 'dashboard') }), (c, t, d) => {
+  const o = interp([
+    { t: 0, cx: 1320, cy: 860, vw: 3900, rx: 12, ry: -30, rz: -3, blur: 8 },
+    { t: d, cx: 1320, cy: 860, vw: 3150, rx: 3, ry: -6, rz: 0, blur: 6, e: ease.out },
+  ], t);
+  setPlane(c.pl, { ...o, fr: 2600, fasp: .7 });
+}, 'dashboard');
+
+// S14: end card — wordmark, line, availability (like the reference: each replaces the last)
+scene(END, 62, r => {
+  const icon = el('img', '', r, { position: 'absolute', left: '904px', top: '330px', width: '112px', height: '112px' });
+  icon.src = A('icon');
+  const a = el('div', 'title', r, { top: '470px', fontSize: '104px', fontWeight: 700, letterSpacing: '4px',
+    fontFamily: '"SF Pro Display", "PingFang SC", sans-serif' });
+  a.textContent = 'ARTEX Nova';
+  const b = el('div', 'title', r, { top: '508px', fontSize: '46px', fontWeight: 500, letterSpacing: '6px' });
+  b.textContent = 'macOS · Swift 6 · 单文件 4.6 MB';
+  const dd = el('div', 'title', r, { top: '508px', fontSize: '46px', fontWeight: 500, letterSpacing: '6px' });
+  dd.textContent = '现已可用 · Available now';
+  return { icon, a, b, d: dd };
+}, (c, t) => {
+  const inA = ease.out(seg(t, 0.1, 1.2)), outA = ease.io(seg(t, 2.0, 2.3));
+  c.a.style.filter = `blur(${(1 - inA) * 26 + outA * 18}px)`; c.a.style.opacity = inA * (1 - outA);
+  c.a.style.letterSpacing = `${lerp(24, 4, inA)}px`;
+  c.icon.style.opacity = ease.out(seg(t, 0.4, 1.2)) * (1 - outA);
+  c.icon.style.transform = `translateY(${lerp(14, 0, ease.out(seg(t, 0.4, 1.2)))}px)`;
+  const inB = ease.out(seg(t, 2.25, 2.7)), outB = ease.io(seg(t, 3.25, 3.5));
+  c.b.style.filter = `blur(${(1 - inB) * 14 + outB * 14}px)`; c.b.style.opacity = inB * (1 - outB);
+  const inD = ease.out(seg(t, 3.45, 3.9));
+  c.d.style.filter = `blur(${(1 - inD) * 14}px)`; c.d.style.opacity = inD;
+}, null);
+
+// ───────── global fx ─────────
+const DURATION = 62;
+function renderFrame(t) {
+  let bgImg = null;
+  for (const s of scenes) {
+    const on = t >= s.t0 && t < s.t1;
+    s.root.style.display = on ? 'block' : 'none';
+    if (on) { s.update(s.ctx, t - s.t0, s.t1 - s.t0); bgImg = s.bgImg; }
+  }
+  const bi = $('bgimg');
+  if (bgImg) { bi.style.backgroundImage = `url(${A(bgImg)})`; bi.style.opacity = .28; }
+  else bi.style.opacity = 0;
+  $('b1').style.transform = `translate(${-200 + Math.sin(t * .23) * 220}px, ${-150 + Math.cos(t * .31) * 120}px)`;
+  $('b2').style.transform = `translate(${1300 + Math.cos(t * .19) * 240}px, ${500 + Math.sin(t * .27) * 140}px)`;
+  const blobOp = t < END ? .16 : .10;
+  $('b1').style.opacity = blobOp; $('b2').style.opacity = blobOp * .8;
+
+  // fades: in from black, out at the end, short dip before each title card
+  let f = 1 - ease.io(seg(t, 0.3, 3.0));
+  f = Math.max(f, ease.io(seg(t, 61.2, 62)));
+  $('fade').style.opacity = f;
+
+  // flash on the drop (explode) and on the end-card hit
+  const fl = Math.max(Math.exp(-Math.max(0, t - DROP) * 9) * (t >= DROP ? .55 : 0),
+                      Math.exp(-Math.max(0, t - END) * 7) * (t >= END ? .35 : 0));
+  $('flash').style.opacity = fl;
+
+  // diagonal light sweep into the end card
+  const sw = seg(t, END - 0.85, END);
+  const sweep = $('sweep');
+  if (sw > 0 && sw < 1) {
+    const p = lerp(-60, 160, ease.io(sw));
+    sweep.style.opacity = 1;
+    sweep.style.background = `linear-gradient(115deg, transparent ${p - 30}%, rgba(80,130,255,.55) ${p - 12}%,
+      rgba(220,235,255,.95) ${p}%, rgba(140,90,255,.5) ${p + 10}%, transparent ${p + 26}%)`;
+  } else sweep.style.opacity = 0;
+
+  $('grain').style.backgroundPosition = `${(Math.floor(t * 30) * 137) % 512}px ${(Math.floor(t * 30) * 271) % 512}px`;
+}
+window.renderFrame = renderFrame;
+window.DURATION = DURATION;
+renderFrame(0);
+</script>
+</body>
+</html>
