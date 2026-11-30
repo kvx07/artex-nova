@@ -25,7 +25,7 @@ if (-not $SkipBuild) {
 $Payload = Join-Path $Root "build\windows-payload"
 New-Item -ItemType Directory -Force -Path $Payload | Out-Null
 $built = Get-ChildItem -Path (Join-Path $Root ".build") -Filter nova.exe -Recurse -ErrorAction SilentlyContinue |
-    Where-Object { $_.FullName -match "[\\/]$Configuration[\\/]" } |
+    Where-Object { $_.FullName -match [regex]::Escape($Configuration) } |
     Select-Object -First 1
 if (-not $built) {
     Get-ChildItem -Path (Join-Path $Root ".build") -Filter *.exe -Recurse -ErrorAction SilentlyContinue |
