@@ -98,7 +98,7 @@ final class SocketListener: @unchecked Sendable {
 
     init(port requestedPort: UInt16) throws {
         try WinsockRuntime.ensure()
-        let handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        let handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP.rawValue)
         guard handle != INVALID_SOCKET else {
             throw NovaServerError.socket("socket() failed")
         }

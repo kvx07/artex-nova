@@ -675,7 +675,7 @@ struct ProxyConnectionHandler: Sendable {
             let handle = socket(current.pointee.ai_family, current.pointee.ai_socktype, current.pointee.ai_protocol)
             if handle != INVALID_SOCKET {
                 let nameLength = Int32(current.pointee.ai_addrlen)
-                if connect(handle, current.pointee.ai_addr, nameLength) == 0 {
+                if WinSDK.connect(handle, current.pointee.ai_addr, nameLength) == 0 {
                     return Int(handle)
                 }
                 closesocket(handle)

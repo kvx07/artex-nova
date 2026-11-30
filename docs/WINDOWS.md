@@ -87,6 +87,8 @@ token 首次启动写入 `%APPDATA%\ARTEXNova\api-token`。
 
 5. **WAL 残留**：打开数据库后执行 `PRAGMA wal_checkpoint(PASSIVE)`。不用 `TRUNCATE`，避免和同时打开同一文件的 CLI / 界面抢锁。
 
+6. **MCP stdio**：Windows 没有 `poll` 和 `FileHandle.fileDescriptor`。客户端用管道的 readability 回调读 JSON-RPC，`command` 必须是可执行文件路径，不再经过 `/usr/bin/env`。
+
 ## 验证清单（在 Windows 上逐条跑）
 
 ```bat

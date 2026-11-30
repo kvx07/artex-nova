@@ -65,6 +65,17 @@ public enum JSONValue: Codable, Sendable, Hashable {
 
     public subscript(key: String) -> JSONValue? { objectValue?[key] }
 
+    /// JSON booleans arrive as `NSNumber`. CoreFoundation can tell them from
+    /// real numbers; Windows Foundation has no `CFBoolean`.
+    private static func isJSONBoolean(_ value: NSNumber) -> Bool {
+        #if canImport(CoreFoundation)
+        return CFGetTypeID(value) == CFBooleanGetTypeID()
+        #else
+        let encoding = String(cString: value.objCType)
+        return encoding == "c" || encoding == "B"
+        #endif
+    }
+
     public static func from(_ any: Any) -> JSONValue {
         switch any {
         case is NSNull: return .null
@@ -72,7 +83,7 @@ public enum JSONValue: Codable, Sendable, Hashable {
         case let value as Int: return .number(Double(value))
         case let value as Double: return .number(value)
         case let value as NSNumber:
-            if CFGetTypeID(value) == CFBooleanGetTypeID() { return .bool(value.boolValue) }
+            if Self.isJSONBoolean(value) { return .bool(value.boolValue) }
             return .number(value.doubleValue)
         case let value as String: return .string(value)
         case let value as [Any]: return .array(value.map { JSONValue.from($0) })
