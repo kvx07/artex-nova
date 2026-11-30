@@ -120,8 +120,8 @@ WinUI 3 / WPF 仍可以按 [README](../README.md#本地-api给其他前端用) �
 
 ## 安装包
 
-`packaging/windows/package.ps1` 在已配置的 VS 开发者命令行里编译 `nova.exe`，再用 WiX 5 打出 `build/ARTEXNova-<version>-windows-x64.msi`。
-安装位置是 `C:\Program Files\ARTEX Nova\`，开始菜单有「ARTEX Nova Console」（`nova.exe serve`）。
+`packaging/windows/package.ps1` 在已配置的 VS 开发者命令行里编译 `nova.exe`，把 Swift 运行时 DLL 放在可执行文件旁边，再用 WiX 5 打出 `build/ARTEXNova-<version>-windows-x64.msi`。
+安装位置是 `C:\Program Files\ARTEX Nova\`。目标机器不必另外安装 Swift。开始菜单有「ARTEX Nova Console」（`nova.exe serve`）。
 macOS 对应物是 `scripts/package_dmg.sh` 产出的 ad-hoc 签名 `.app` 与 `.dmg`。
 推送 `vX.Y.Z` 标签时，`.github/workflows/release.yml` 在 `macos-15` 与 `windows-latest` 上构建这两个安装包，并在两边都成功后上传到 GitHub Release。
 

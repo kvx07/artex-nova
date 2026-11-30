@@ -41,11 +41,16 @@
       </Directory>
     </StandardDirectory>
 
+    <ComponentGroup Id="SwiftRuntime" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PayloadDir)\*.dll" />
+    </ComponentGroup>
+
     <Feature Id="Main" Title="ARTEX Nova" Level="1">
       <ComponentRef Id="NovaExe" />
       <ComponentRef Id="ServeCmd" />
       <ComponentRef Id="LicenseFile" />
       <ComponentRef Id="ReadmeFile" />
+      <ComponentGroupRef Id="SwiftRuntime" />
       <ComponentRef Id="MenuShortcut" />
     </Feature>
   </Package>

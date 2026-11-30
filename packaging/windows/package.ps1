@@ -26,6 +26,21 @@ Copy-Item "packaging\windows\serve.cmd" (Join-Path $Payload "serve.cmd") -Force
 Copy-Item "LICENSE" (Join-Path $Payload "LICENSE") -Force
 Copy-Item "packaging\windows\README-windows.txt" (Join-Path $Payload "README-windows.txt") -Force
 
+$runtime = $null
+foreach ($root in @(
+    "$env:LOCALAPPDATA\Programs\Swift",
+    "$env:USERPROFILE\AppData\Local\Programs\Swift",
+    "$env:ProgramFiles\Swift"
+)) {
+    if (-not $root -or -not (Test-Path $root)) { continue }
+    $runtime = Get-ChildItem -Path $root -Filter swiftCore.dll -Recurse -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($runtime) { break }
+}
+if (-not $runtime) { throw "swiftCore.dll not found; the MSI must ship the Swift runtime next to nova.exe" }
+Copy-Item (Join-Path $runtime.Directory.FullName "*.dll") $Payload -Force
+Write-Host "Bundled Swift runtime from $($runtime.Directory.FullName)"
+
 if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
     dotnet tool install --global wix --version 5.0.2
     $env:Path = "$(Join-Path $env:USERPROFILE ".dotnet\tools");$env:Path"
@@ -39,6 +54,7 @@ wix build "packaging\windows\ARTEXNova.wxs" `
     -d "ServeCmd=$(Join-Path $Payload 'serve.cmd')" `
     -d "License=$(Join-Path $Payload 'LICENSE')" `
     -d "Readme=$(Join-Path $Payload 'README-windows.txt')" `
+    -d "PayloadDir=$Payload" `
     -o $Msi
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

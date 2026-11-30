@@ -166,18 +166,23 @@ public actor NovaAPI {
             let nodes = try store.graph.nodes(explorationID: task.explorationID, limit: 4000)
             let findings = try store.findings.all(taskID: id, limit: 200)
             let exchanges = try store.traffic.all(taskID: id, limit: 200)
-            return .json([
+            let intents = nodes.filter { $0.kind == .intent }
+            let facts = nodes.filter { $0.kind == .fact }
+            let roundNo = (try store.graph.exploration(task.explorationID))?.roundNo ?? 0
+            let counts: [String: Int] = [
+                "intents": intents.count,
+                "facts": facts.count,
+                "findings": findings.count,
+                "exchanges": exchanges.count,
+            ]
+            let payload: [String: Any] = [
                 "task": Self.taskJSON(task),
-                "round": (try store.graph.exploration(task.explorationID))?.roundNo ?? 0,
-                "counts": [
-                    "intents": nodes.filter { $0.kind == .intent }.count,
-                    "facts": nodes.filter { $0.kind == .fact }.count,
-                    "findings": findings.count,
-                    "exchanges": exchanges.count,
-                ],
-                "intents": nodes.filter { $0.kind == .intent }.map(Self.nodeJSON),
+                "round": roundNo,
+                "counts": counts,
+                "intents": intents.map(Self.nodeJSON),
                 "findings": findings.map(Self.findingJSON),
-            ])
+            ]
+            return .json(payload)
         }
 
         if parts == ["api", "findings"], method == "GET" {

@@ -58,7 +58,7 @@ Tagged releases (`vX.Y.Z`) build both packages in GitHub Actions and attach them
 | Platform | Artifact | What you get |
 |---|---|---|
 | macOS 15+ | `ARTEXNova-<version>-macos.dmg` | Ad-hoc signed `ARTEX Nova.app` |
-| Windows x64 | `ARTEXNova-<version>-windows-x64.msi` | `nova.exe` under `C:\Program Files\ARTEX Nova\` |
+| Windows x64 | `ARTEXNova-<version>-windows-x64.msi` | `nova.exe` plus the Swift runtime under `C:\Program Files\ARTEX Nova\` |
 
 `SHA256SUMS` is attached next to them. macOS keeps the SwiftUI app. Windows runs the same engine through `nova.exe` and the loopback operator page (`nova serve`, then open `http://127.0.0.1:8788/` and paste the token from `%APPDATA%\ARTEXNova\api-token`). TLS interception and the local CA stay macOS-only. See [docs/WINDOWS.md](docs/WINDOWS.md).
 

@@ -57,7 +57,7 @@ ARTEX Nova 把 [ARTEX](https://github.com/BaaRai/ARTEX)（Go + Next.js + Postgre
 | 平台 | 文件 | 内容 |
 |---|---|---|
 | macOS 15+ | `ARTEXNova-<version>-macos.dmg` | ad-hoc 签名的 `ARTEX Nova.app` |
-| Windows x64 | `ARTEXNova-<version>-windows-x64.msi` | 安装到 `C:\Program Files\ARTEX Nova\` 的 `nova.exe` |
+| Windows x64 | `ARTEXNova-<version>-windows-x64.msi` | `nova.exe` 和 Swift 运行时，装到 `C:\Program Files\ARTEX Nova\` |
 
 旁边有 `SHA256SUMS`。macOS 继续用 SwiftUI。Windows 跑同一套引擎：`nova serve` 之后打开 `http://127.0.0.1:8788/`，把 `%APPDATA%\ARTEXNova\api-token` 里的 token 贴进去。TLS 拦截和本地 CA 仍只有 macOS。详见 [docs/WINDOWS.md](docs/WINDOWS.md)。
 

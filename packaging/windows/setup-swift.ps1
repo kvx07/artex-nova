@@ -75,16 +75,27 @@ $env:SDKROOT = $sdkRoot
 if ($env:GITHUB_ENV) {
     Add-Content -Path $env:GITHUB_ENV -Value "SDKROOT=$sdkRoot"
 }
-if ($env:GITHUB_PATH) {
-    Add-Content -Path $env:GITHUB_PATH -Value $swiftExe.Directory.FullName
+
+$runtime = Get-ChildItem -Path $base -Filter swiftCore.dll -Recurse -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+if (-not $runtime) { throw "swiftCore.dll not found under $base" }
+Write-Host "Runtime: $($runtime.Directory.FullName)"
+# The manifest executable and nova.exe load these DLLs from PATH, not from SDKROOT.
+Copy-Item (Join-Path $runtime.Directory.FullName "*.dll") $swiftExe.Directory.FullName -Force
+$bins = @($swiftExe.Directory.FullName, $runtime.Directory.FullName) | Select-Object -Unique
+foreach ($bin in $bins) {
+    if ($env:GITHUB_PATH) { Add-Content -Path $env:GITHUB_PATH -Value $bin }
 }
-$env:Path = "$($swiftExe.Directory.FullName);$env:Path"
+$env:Path = (($bins -join ";") + ";" + $env:Path)
 
 & $swiftExe.FullName --version
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-$probe = Join-Path $env:TEMP "nova-swift-probe.swift"
-Set-Content -Path $probe -Value "print(1)" -Encoding ascii
-& (Join-Path $swiftExe.Directory.FullName "swiftc.exe") -parse $probe
+$probeSrc = Join-Path $env:TEMP "nova-swift-probe.swift"
+$probeExe = Join-Path $env:TEMP "nova-swift-probe.exe"
+Set-Content -Path $probeSrc -Value 'print("probe-ok")' -Encoding ascii
+& (Join-Path $swiftExe.Directory.FullName "swiftc.exe") -o $probeExe $probeSrc
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Host "swiftc can see the standard library"
+& $probeExe
+if ($LASTEXITCODE -ne 0) { throw "swift probe exited $LASTEXITCODE (runtime DLLs are not loadable)" }
+Write-Host "swiftc linked and ran a probe"
