@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS disk image
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-test
+        run: swift run -c release NovaSelfTest
+      - name: Disk image
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ./scripts/package_dmg.sh "$VERSION" release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: build/ARTEXNova-*-macos.dmg
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install Swift
+        shell: pwsh
+        run: ./packaging/windows/setup-swift.ps1 -Version 6.4.3
+      - name: Build and self-test
+        shell: pwsh
+        run: |
+          foreach ($product in @("nova", "NovaSelfTest")) {
+            swift build -c release --product $product
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & .\.build\release\NovaSelfTest.exe
+          exit $LASTEXITCODE
+      - name: MSI
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          ./packaging/windows/package.ps1 -Version $version -SkipBuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: build/ARTEXNova-*-windows-x64.msi
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          set -eu
+          cd dist
+          ls -lh
+          test "$(ls ARTEXNova-*-macos.dmg | wc -l)" -eq 1
+          test "$(ls ARTEXNova-*-windows-x64.msi | wc -l)" -eq 1
+          sha256sum ARTEXNova-*-macos.dmg ARTEXNova-*-windows-x64.msi > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: ARTEX Nova ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/ARTEXNova-*-macos.dmg
+            dist/ARTEXNova-*-windows-x64.msi
+            dist/SHA256SUMS

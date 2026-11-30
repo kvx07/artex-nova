@@ -1,7 +1,7 @@
 import Foundation
-import Security
 
 #if canImport(Network) && canImport(Security)
+import Security
 import Network
 
 /// Minimal TLS server that proves the CA → SecIdentity → TLS termination chain:

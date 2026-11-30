@@ -31,7 +31,7 @@ public actor NovaAPI {
         if parts == ["health"], method == "GET" {
             return .json([
                 "status": "ok",
-                "version": "1.0.0",
+                "version": NovaVersion.current,
                 "shell": ShellService.current.displayName,
                 "database": store.db.path,
             ])
@@ -166,18 +166,23 @@ public actor NovaAPI {
             let nodes = try store.graph.nodes(explorationID: task.explorationID, limit: 4000)
             let findings = try store.findings.all(taskID: id, limit: 200)
             let exchanges = try store.traffic.all(taskID: id, limit: 200)
-            return .json([
+            let intents = nodes.filter { $0.kind == .intent }
+            let facts = nodes.filter { $0.kind == .fact }
+            let roundNo = (try store.graph.exploration(task.explorationID))?.roundNo ?? 0
+            let counts: [String: Int] = [
+                "intents": intents.count,
+                "facts": facts.count,
+                "findings": findings.count,
+                "exchanges": exchanges.count,
+            ]
+            let payload: [String: Any] = [
                 "task": Self.taskJSON(task),
-                "round": (try store.graph.exploration(task.explorationID))?.roundNo ?? 0,
-                "counts": [
-                    "intents": nodes.filter { $0.kind == .intent }.count,
-                    "facts": nodes.filter { $0.kind == .fact }.count,
-                    "findings": findings.count,
-                    "exchanges": exchanges.count,
-                ],
-                "intents": nodes.filter { $0.kind == .intent }.map(Self.nodeJSON),
+                "round": roundNo,
+                "counts": counts,
+                "intents": intents.map(Self.nodeJSON),
                 "findings": findings.map(Self.findingJSON),
-            ])
+            ]
+            return .json(payload)
         }
 
         if parts == ["api", "findings"], method == "GET" {
@@ -206,6 +211,27 @@ public actor NovaAPI {
                 "summary": outcome.summary,
                 "exchange_ids": outcome.exchangeIDs,
             ])
+        }
+
+        if parts == ["api", "coverage"], method == "GET" {
+            let rows = try store.graph.coverageByType()
+            return .json([
+                "by_type": rows.map { ["type": $0.0.rawValue, "total": $0.1, "covered": $0.2] },
+            ])
+        }
+
+        if parts == ["api", "approvals"], method == "GET" {
+            let pending = await engine.pendingApprovals()
+            return .json(pending.map { item in
+                [
+                    "id": item.id,
+                    "task_id": item.taskID ?? 0,
+                    "tool": item.tool,
+                    "command": item.command,
+                    "risk": item.risk,
+                    "state": item.state,
+                ] as [String: Any]
+            })
         }
 
         if parts == ["api", "assets"], method == "GET" {
@@ -257,6 +283,18 @@ public actor NovaAPI {
             return .text(try ReportGenerator.findingReport(store: store, finding: finding))
         }
 
+        if parts.count == 4, parts[0] == "api", parts[1] == "tasks", let id = Int64(parts[2]), parts[3] == "budget", method == "POST" {
+            guard try store.tasks.get(id) != nil else { return .error("任务不存在", status: 404) }
+            let body = request.jsonBody()
+            try store.tasks.setBudget(
+                id,
+                tokenBudget: Self.jsonInt(body["token_budget"]),
+                turnBudget: Self.jsonInt(body["turn_budget"])
+            )
+            guard let task = try store.tasks.get(id) else { return .error("任务不存在", status: 404) }
+            return .json(Self.taskJSON(task))
+        }
+
         if parts.count == 3, parts[0] == "api", parts[1] == "approvals", let id = Int64(parts[2]) {
             guard method == "POST" else { return .error("只支持 POST", status: 405) }
             let approved = request.jsonBody()["approved"] as? Bool ?? false
@@ -284,6 +322,12 @@ public actor NovaAPI {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
+    static func jsonInt(_ value: Any?) -> Int? {
+        if let number = value as? Int { return number }
+        if let number = value as? NSNumber { return number.intValue }
+        return nil
+    }
+
     static func timestamp(_ date: Date) -> String {
         let formatter = ISO8601DateFormatter()
         return formatter.string(from: date)
@@ -297,7 +341,10 @@ public actor NovaAPI {
             "detail": task.detail,
             "status": task.status.rawValue,
             "paused": task.paused,
+            "queued": task.queued,
             "exploration_id": task.explorationID,
+            "token_budget": task.tokenBudget,
+            "turn_budget": task.turnBudget,
             "tokens_used": task.tokensUsed,
             "turns_used": task.turnsUsed,
             "created_at": timestamp(task.createdAt),

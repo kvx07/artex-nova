@@ -1,10 +1,5 @@
 import Foundation
-// macOS/Linux use the system SQLite3 module; Windows links the vendored amalgamation.
-#if canImport(SQLite3)
-import SQLite3
-#else
 import CSQLite
-#endif
 
 /// A tiny, allocation-light SQLite wrapper.
 /// One serialized connection, WAL journal, prepared statements, no ORM.
@@ -106,6 +101,9 @@ public final class Database: @unchecked Sendable {
         try exec("PRAGMA cache_size=-65536;")
         try exec("PRAGMA temp_store=MEMORY;")
         try exec("PRAGMA mmap_size=134217728;")
+        // A crash can leave a -wal file. PASSIVE checkpoints what it can without
+        // blocking readers, including a CLI that shares this file with the app.
+        try? exec("PRAGMA wal_checkpoint(PASSIVE);")
     }
 
     deinit {

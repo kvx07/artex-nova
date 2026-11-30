@@ -58,6 +58,8 @@ public struct Harness: Sendable {
         var history = messages
         var result = HarnessResult(text: "", turns: 0, promptTokens: 0, completionTokens: 0, toolCalls: 0)
         let specs = registry.specs()
+        let fence = UntrustedBoundary.nonce()
+        let system = config.system + "\n\n" + UntrustedBoundary.instruction(nonce: fence)
 
         for turn in 1...max(1, config.maxTurns) {
             result.turns = turn
@@ -71,7 +73,7 @@ public struct Harness: Sendable {
 
             do {
                 for try await event in provider.stream(
-                    system: config.system,
+                    system: system,
                     messages: compact(history, window: config.compactionWindow),
                     tools: specs,
                     maxTokens: config.maxTokens
@@ -157,7 +159,7 @@ public struct Harness: Sendable {
                     }
                 }
                 let toolResult = await tool.execute(input, context: context)
-                outputs.append((id, toolResult.content, toolResult.isError))
+                outputs.append((id, UntrustedBoundary.wrap(toolResult.content, nonce: fence), toolResult.isError))
                 onEvent(.toolEnd(name: name, text: toolResult.content, isError: toolResult.isError))
             }
             history.append(.toolResults(outputs))

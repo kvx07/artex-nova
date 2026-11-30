@@ -50,6 +50,27 @@ ARTEX Nova 把 [ARTEX](https://github.com/BaaRai/ARTEX)（Go + Next.js + Postgre
 > [!IMPORTANT]
 > ARTEX Nova 只能用于你拥有或已获书面授权的目标。默认示例任务只对公开的 `example.com` 做只读的被动指纹。
 
+## 安装包
+
+打上 `vX.Y.Z` 标签后，GitHub Actions 会在 macOS 和 Windows 上分别构建安装包，两边都成功才上传到 Release：
+
+| 平台 | 文件 | 内容 |
+|---|---|---|
+| macOS 15+ | `ARTEXNova-<version>-macos.dmg` | ad-hoc 签名的 `ARTEX Nova.app` |
+| Windows x64 | `ARTEXNova-<version>-windows-x64.msi` | `nova.exe` 和 Swift 运行时，装到 `C:\Program Files\ARTEX Nova\` |
+
+旁边有 `SHA256SUMS`。macOS 继续用 SwiftUI。Windows 跑同一套引擎：`nova serve` 之后打开 `http://127.0.0.1:8788/`，把 `%APPDATA%\ARTEXNova\api-token` 里的 token 贴进去。TLS 拦截和本地 CA 仍只有 macOS。详见 [docs/WINDOWS.md](docs/WINDOWS.md)。
+
+在对应系统上本地打包：
+
+```bash
+./scripts/package_dmg.sh 0.2.0          # macOS：build/ARTEXNova-0.2.0-macos.dmg
+```
+
+```bat
+packaging\windows\package.ps1 -Version 0.2.0
+```
+
 ## 快速开始
 
 ```bash
@@ -102,10 +123,12 @@ CLI 与 App 共用同一个 SQLite、同一套工具/权限/证据逻辑，是 W
 nova serve --port 8788            # token 自动生成到 ~/Library/Application Support/ARTEXNova/api-token
 TOKEN=$(cat "$HOME/Library/Application Support/ARTEXNova/api-token")
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/api/status
+# 操作台（页面本身没有数据，贴上 token 之后才读接口）：http://127.0.0.1:8788/
 ```
 
 | 端点 | 说明 |
 |---|---|
+| `GET /` · `GET /console` | 静态操作台（不需要 token，页面里没有数据） |
 | `GET /health` | 版本、Shell、数据库路径 |
 | `GET /api/status` | 资产/任务/发现/流量计数 |
 | `GET /api/tasks` · `POST /api/tasks` | 列表 / 创建（`run: true` 直接开跑） |
@@ -115,7 +138,9 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/api/status
 | `GET /api/assets` · `GET /api/traffic` · `GET /api/traffic/{id}` | 资产与流量（详情含请求/响应预览） |
 | `POST /api/traffic/import` · `GET /api/traffic/export` | HAR 导入 / 导出（mitmproxy、Charles、DevTools、Burp） |
 | `GET /api/report/task/{id}` · `GET /api/report/finding/{id}` | Markdown 报告 |
-| `POST /api/approvals/{id}` | 审批决定 `{approved: bool}` |
+| `GET /api/approvals` · `POST /api/approvals/{id}` | 待审批列表，以及 `{approved: bool}`（超时仍视为拒绝） |
+| `GET /api/coverage` | 按类型汇总的资产覆盖 |
+| `POST /api/tasks/{id}/budget` | 调整 `token_budget` / `turn_budget`（0 表示取消限制） |
 | `GET /api/ca/info` · `GET /api/ca/cert` | CA 指纹 / PEM |
 | `POST /api/proxy/start` · `POST /api/proxy/stop` · `GET /api/proxy/status` | 录制代理控制 |
 | `GET /api/ca/cert` · `POST /api/ca/leaf?host=` | CA 证书 / 叶证书签发 |

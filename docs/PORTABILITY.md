@@ -19,7 +19,7 @@
 | `Sources/NovaUI/Design/NovaTheme.swift` | `NSVisualEffectView`（vibrancy 侧栏） | Mica / Acrylic（`DwmSetWindowAttribute`） |
 | `Sources/NovaUI/Design/*` | `.material`、`Canvas`、`spring` | WinUI 3 的 `AcrylicBrush` / Composition API；或保留 Web 前端 |
 | `Sources/NovaApp/ARTEXNovaApp.swift` | `NSApplicationDelegateAdaptor`、`NSApp` | WinUI `App` / Tauri 窗口 |
-| `Sources/NovaCore/DB/SQLite.swift` | `import SQLite3` | vendored SQLite amalgamation（见下） |
+| `Sources/NovaCore/DB/SQLite.swift` | vendored `import CSQLite` | 三端同一份 amalgamation，不再走系统 `SQLite3` 模块 |
 | `Sources/NovaCore/Tool/CoreTools.swift` | `Process` + `kill(SIGKILL)` | `#if os(Windows)` 已改为 `process.terminate()` |
 | `Sources/NovaCore/Platform/Platform.swift` | `applicationSupportDirectory` | corelibs Foundation 映射到 `%APPDATA%` |
 
@@ -32,16 +32,9 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
 
 ## Windows 迁移路线（按依赖顺序）
 
-1. **vendored SQLite**（必须）
-   新增 `CSQLite` target，把 `sqlite3.c` 编进来（`-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_THREADSAFE=1`）。
-   `SQLite.swift` 里改成：
-   ```swift
-   #if canImport(SQLite3)
-   import SQLite3
-   #else
-   import CSQLite
-   #endif
-   ```
+1. **vendored SQLite**（已完成）
+   `CSQLite` 把 `sqlite3.c` 编进来（`SQLITE_ENABLE_FTS5`、`SQLITE_THREADSAFE=1`、`SQLITE_OMIT_LOAD_EXTENSION`、`SQLITE_DQS=0`）。
+   `SQLite.swift` 一律 `import CSQLite`。macOS 上若先 `import SQLite3`，系统模块会命中这份 `sqlite3.h`，和 SDK 里的定义冲突。
    FTS5 必须在编译期打开，否则全文检索与证据搜索直接失效。
 
 2. **交叉编译 NovaCore**
@@ -72,9 +65,10 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
 5. **行为差异清单**
    - `Process` 没有 POSIX 信号：已用 `terminate()` 分支。
    - 控制台编码：PowerShell 输出默认可能是 GBK/UTF-16，工具层需要 `[Console]::OutputEncoding = [Text.Encoding]::UTF8` 或 `chcp 65001`。
-   - URLSession 在 corelibs 上功能受限：重定向、流式、代理需要实测；`http_request` 的摘要逻辑不依赖流式，风险可控。
+   - `URLSession` / `URLRequest` 在 corelibs 里属于 `FoundationNetworking`，相关文件用 `canImport` 引入。Linux 与 Windows 没有 `URLSession.bytes(for:)`，模型 SSE 在这两端整包读完再解析；macOS 仍按字节流解析。
+- `SOCK_STREAM` 在 Glibc 上是枚举，套接字调用要取 `rawValue`。`F_SETNOSIGPIPE` 只有 Darwin，Linux 改为忽略 `SIGPIPE`。
    - 路径：统一用 `URL`，不要手拼 `\`；注意 260 字符限制。
-   - SQLite WAL：进程被强杀后可能留 `-wal`，启动时 `PRAGMA wal_checkpoint(TRUNCATE)` 清理。
+   - SQLite WAL：进程被强杀后可能留 `-wal`。打开后做 `PRAGMA wal_checkpoint(PASSIVE)`，不独占文件，CLI 和界面可以同时打开。
    - 防火墙首次运行会弹窗（本地回环/出站），属于预期。
 
 ## 迁移风险表
@@ -86,13 +80,13 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
 | FTS5 未编译 | 证据搜索失效 | amalgamation 打开 `SQLITE_ENABLE_FTS5` |
 | 输出编码 | 中文日志乱码 | 强制 UTF-8 |
 | 材质/动效差异 | 观感退化 | Mica + 复刻弹簧参数（response 0.34 / damping 0.88） |
-| socket 层 | Windows 需 Winsock | `SocketListener` 已按平台分区，Windows 分支待补 `WSAStartup` |
+| socket 层 | Windows 需 Winsock | `WSAStartup` 只调用一次；`getsockname` 读回真实端口（含端口 0）；`recv`/`send` 按 WinSDK 的 `CChar` 指针调用 |
 | SSE 连接 | 前端需长连接 | 用 `text/event-stream`，客户端按行解析 |
 | 流量采集 | Windows 无 Network.framework | HAR 导入/导出是跨平台契约；内置 MITM 按平台各自实现 |
 | CA 签发 | Security.framework（`SecKeyCreateSignature`） | Windows 用 CNG（`BCryptSignHash`）或 vendored OpenSSL；X.509 DER 编码可直接复用 |
 | TLS 终止 | SSLContext（CONNECT 升级）+ 临时 keychain 的 `SecIdentity` | Windows 用 Schannel（`AcquireCredentialsHandle` + `SCHANNEL_CRED`）或 OpenSSL |
 | SQLite 模块 | 已 vendored（`Sources/CSQLite`，3.50.4，FTS5） | Windows 直接编译同一份 amalgamation |
-| socket 句柄 | `Int` 统一，POSIX 分支已验证 | Winsock 骨架已写（`#if os(Windows)`），需在 Windows 上编译验证 |
+| socket 句柄 | `Int` 统一，POSIX 分支已验证 | Winsock 分支在 `windows-latest` 上随 Release / CI 编译；本仓库的 Linux/macOS 代理无法等价编译该分支 |
 | 录制代理 | `ProxyServer` 只依赖 socket 与 Foundation | Windows 复用同一实现（socket 抽象已就位） |
 | WAL 锁残留 | 启动失败 | 启动 checkpoint + 单实例锁 |
 

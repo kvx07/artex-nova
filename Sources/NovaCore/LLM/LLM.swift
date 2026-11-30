@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // MARK: - Vendor-neutral message model (Norma: llm.Message / ContentBlock / StreamEvent)
 
@@ -141,6 +144,7 @@ enum HTTPStream {
         request: URLRequest,
         onLine: @escaping @Sendable (String) async -> Void
     ) async throws {
+        #if canImport(Darwin)
         let (bytes, response) = try await URLSession.shared.bytes(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw LLMError.transport("无 HTTP 响应")
@@ -165,6 +169,19 @@ enum HTTPStream {
         if !chunk.isEmpty {
             for event in parser.feed(chunk) { await onLine(event) }
         }
+        #else
+        // corelibs URLSession has no byte stream. The whole SSE body is delivered
+        // at once; the parser is the same one macOS feeds incrementally.
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw LLMError.transport("无 HTTP 响应")
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw LLMError.http(http.statusCode, String(data: data.prefix(8192), encoding: .utf8) ?? "")
+        }
+        var parser = SSELineParser()
+        for event in parser.feed(data) { await onLine(event) }
+        #endif
     }
 }
 

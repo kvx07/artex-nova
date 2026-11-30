@@ -39,6 +39,9 @@ public actor Engine {
     public var intentsPerRound: Int = 3
     /// How many intents run at the same time on one task.
     public var concurrency: Int = 2
+    /// How many tasks may run their loops at the same time. Extra starts wait in `tasks.queued`.
+    public var maxConcurrentTasks: Int = 2
+    private var admission: [Int64] = []
     private var workerTasks: [Int64: Task<Void, Never>] = [:]
     private var workerOwner: [Int64: Int64] = [:]
     private var steerQueue: [Int64: [String]] = [:]
@@ -51,6 +54,10 @@ public actor Engine {
         self.store = store
         self.permission = permission
         self.gate = gate
+        if let raw = try? store.config.setting("max_concurrent_tasks", default: "2"),
+           let value = Int(raw), value > 0 {
+            self.maxConcurrentTasks = min(8, value)
+        }
         self.planner = Planner(store: store, permission: permission, gate: gate, emit: { box.send($0) })
         self.worker = Worker(store: store, permission: permission, gate: gate, emit: { box.send($0) })
         box.handler = { [weak self] event in
@@ -99,6 +106,15 @@ public actor Engine {
 
     public func start(_ taskID: Int64) {
         guard running[taskID] == nil else { return }
+        if running.count >= max(1, maxConcurrentTasks) {
+            if !admission.contains(taskID) { admission.append(taskID) }
+            try? store.tasks.setQueued(taskID, true)
+            broadcast(.task(taskID))
+            broadcast(.log("任务 #\(taskID) 排队（同时运行上限 \(maxConcurrentTasks)）"))
+            return
+        }
+        admission.removeAll { $0 == taskID }
+        try? store.tasks.setQueued(taskID, false)
         pausedTasks.remove(taskID)
         // Re-running a finished task starts from a clean state instead of flipping it back.
         if let task = try? store.tasks.get(taskID),
@@ -114,6 +130,18 @@ public actor Engine {
         broadcast(.task(taskID))
     }
 
+    public func setMaxConcurrentTasks(_ value: Int) {
+        maxConcurrentTasks = max(1, min(8, value))
+        pumpAdmission()
+    }
+
+    private func pumpAdmission() {
+        while running.count < max(1, maxConcurrentTasks), !admission.isEmpty {
+            let next = admission.removeFirst()
+            start(next)
+        }
+    }
+
     /// Cancels every worker still running for this task.
     private func cancelWorkers(of taskID: Int64) {
         for (intentID, owner) in workerOwner where owner == taskID {
@@ -124,12 +152,15 @@ public actor Engine {
     }
 
     public func pause(_ taskID: Int64) {
+        admission.removeAll { $0 == taskID }
+        try? store.tasks.setQueued(taskID, false)
         cancelWorkers(of: taskID)
         pausedTasks.insert(taskID)
         running.removeValue(forKey: taskID)?.task.cancel()
         try? store.tasks.setPaused(taskID, paused: true)
         broadcast(.task(taskID))
         broadcast(.log("任务 #\(taskID) 已暂停"))
+        pumpAdmission()
     }
 
     public func resume(_ taskID: Int64) {
@@ -139,6 +170,8 @@ public actor Engine {
     }
 
     public func stop(_ taskID: Int64) {
+        admission.removeAll { $0 == taskID }
+        try? store.tasks.setQueued(taskID, false)
         cancelWorkers(of: taskID)
         pausedTasks.insert(taskID)
         running.removeValue(forKey: taskID)?.task.cancel()
@@ -147,6 +180,7 @@ public actor Engine {
         }
         broadcast(.task(taskID))
         broadcast(.log("任务 #\(taskID) 已停止"))
+        pumpAdmission()
     }
 
     public func isRunning(_ taskID: Int64) -> Bool {
@@ -285,16 +319,16 @@ public actor Engine {
         let freshHeaderText = fresh.requestHeaders.merging(fresh.responseHeaders) { request, _ in request }
             .map { "\($0.key): \($0.value)" }
             .joined(separator: "\n")
-        let freshBody = String(decoding: fresh.responseBody, as: UTF8.self)
-            + "\n" + String(decoding: fresh.requestBody, as: UTF8.self)
+        let freshBody = BodyCodec.text(body: fresh.responseBody, headers: fresh.responseHeaders)
+            + "\n" + BodyCodec.text(body: fresh.requestBody, headers: fresh.requestHeaders)
         let freshHaystack = freshHeaderText + "\n" + freshBody
         let stillThere = freshHaystack.range(of: quote, options: .caseInsensitive) != nil
 
         let originalHeaders = original.requestHeaders.merging(original.responseHeaders) { request, _ in request }
             .map { "\($0.key): \($0.value)" }
             .joined(separator: "\n")
-        let originalBody = String(decoding: original.responseBody, as: UTF8.self)
-            + "\n" + String(decoding: original.requestBody, as: UTF8.self)
+        let originalBody = BodyCodec.text(body: original.responseBody, headers: original.responseHeaders)
+            + "\n" + BodyCodec.text(body: original.requestBody, headers: original.requestHeaders)
         let verifiable = (originalHeaders + "\n" + originalBody).range(of: quote, options: .caseInsensitive) != nil
 
         // Never claim "fixed" when the original evidence could not be verified in the first place.
@@ -366,6 +400,17 @@ public actor Engine {
             rounds += 1
             // Reap claims whose owner stopped heart-beating, every round (not just at start).
             try? store.graph.reclaimStale(explorationID: task.explorationID, ttl: 180)
+            let latest = (try? store.tasks.get(taskID)) ?? task
+            let budget = TaskBudget.decide(
+                tokensUsed: latest.tokensUsed, tokenBudget: latest.tokenBudget,
+                turnsUsed: latest.turnsUsed, turnBudget: latest.turnBudget
+            )
+            if case .exhausted(let reason) = budget {
+                try? store.tasks.setStatus(taskID, .timeout)
+                try? store.activity.log(taskID: taskID, kind: .task, level: "warn", title: "预算耗尽", detail: reason)
+                broadcast(.log(reason))
+                break
+            }
             let outcome = await planner.round(task: task)
             broadcast(.graph(task.explorationID))
             broadcast(.log("第 \(rounds) 轮规划：\(outcome.note)"))
@@ -373,6 +418,12 @@ public actor Engine {
             if outcome.goalMet {
                 try? store.tasks.setStatus(taskID, .done)
                 try? store.activity.log(taskID: taskID, kind: .planner, title: "目标已证明")
+                break
+            }
+            if case .wrapUp(let reason) = budget {
+                try? store.tasks.setStatus(taskID, .timeout)
+                try? store.activity.log(taskID: taskID, kind: .task, level: "warn", title: "预算收尾", detail: reason)
+                broadcast(.log(reason))
                 break
             }
 
@@ -433,6 +484,7 @@ public actor Engine {
         }
         try? store.activity.log(taskID: taskID, kind: .task, title: "任务收尾", detail: "共 \(rounds) 轮")
         broadcast(.task(taskID))
+        pumpAdmission()
     }
 
     // MARK: Demo seed

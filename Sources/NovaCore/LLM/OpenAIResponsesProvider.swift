@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// OpenAI Responses API (`POST /responses`): the newer shape used by o-series / GPT-5
 /// SDKs. Streaming events are typed (`response.output_text.delta`), not chat deltas.

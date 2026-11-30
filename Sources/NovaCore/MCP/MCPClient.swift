@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public struct MCPToolSpec: Sendable, Hashable {
     public var name: String
@@ -25,20 +30,34 @@ public final class MCPClient: @unchecked Sendable {
     private var nextID = 1
     private var buffer = Data()
     private var running = false
+    #if os(Windows)
+    /// Pipe data arrives on a readability callback. `poll` and file descriptors are unavailable.
+    private let stdoutReady = NSCondition()
+    private var stdoutClosed = false
+    #endif
 
     public init(name: String, command: String, args: [String]) {
         self.name = name
+        #if os(Windows)
+        // No /usr/bin/env. The operator supplies an executable path.
+        process.executableURL = URL(fileURLWithPath: command)
+        process.arguments = args
+        #else
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = [command] + args
+        #endif
         process.standardInput = stdinPipe
         process.standardOutput = stdoutPipe
         process.standardError = FileHandle.nullDevice
     }
 
     public func start() throws {
+        #if os(Windows)
+        observeStdout()
+        #endif
         try process.run()
         // A bad command dies immediately; catch it here instead of waiting out the RPC timeout.
-        usleep(80_000)
+        Thread.sleep(forTimeInterval: 0.08)
         guard process.isRunning else {
             let code = process.terminationStatus
             throw MCPError.exited(code)
@@ -147,10 +166,22 @@ public final class MCPClient: @unchecked Sendable {
     private func writeLine(_ object: [String: Any]) throws {
         var data = try JSONSerialization.data(withJSONObject: object)
         data.append(0x0A)
+        #if os(Windows)
+        do {
+            try stdinPipe.fileHandleForWriting.write(contentsOf: data)
+        } catch {
+            if !process.isRunning { throw MCPError.exited(process.terminationStatus) }
+            throw MCPError.notRunning
+        }
+        #else
         let fd = stdinPipe.fileHandleForWriting.fileDescriptor
         // A dead child turns the write into SIGPIPE, which kills the whole app.
         // Disable it on this descriptor and treat EPIPE as a normal error.
+        #if canImport(Darwin)
         _ = fcntl(fd, F_SETNOSIGPIPE, 1)
+        #elseif canImport(Glibc)
+        _ = signal(SIGPIPE, SIG_IGN)
+        #endif
         let written = data.withUnsafeBytes { buffer -> Int in
             guard let base = buffer.baseAddress else { return -1 }
             return write(fd, base, data.count)
@@ -159,8 +190,41 @@ public final class MCPClient: @unchecked Sendable {
             if !process.isRunning { throw MCPError.exited(process.terminationStatus) }
             throw MCPError.notRunning
         }
+        #endif
     }
 
+    #if os(Windows)
+    private func observeStdout() {
+        stdoutPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            guard let self else { return }
+            let chunk = handle.availableData
+            self.stdoutReady.lock()
+            if chunk.isEmpty {
+                self.stdoutClosed = true
+            } else {
+                self.buffer.append(chunk)
+            }
+            self.stdoutReady.signal()
+            self.stdoutReady.unlock()
+        }
+    }
+
+    private func readLine(timeout: TimeInterval) throws -> Data? {
+        let deadline = Date().addingTimeInterval(timeout)
+        stdoutReady.lock()
+        defer { stdoutReady.unlock() }
+        while true {
+            if let newline = buffer.firstIndex(of: 0x0A) {
+                let line = Data(buffer[buffer.startIndex..<newline])
+                buffer.removeSubrange(buffer.startIndex...newline)
+                return line
+            }
+            if stdoutClosed { return nil }
+            if deadline.timeIntervalSinceNow <= 0 { return nil }
+            stdoutReady.wait(until: deadline)
+        }
+    }
+    #else
     private func readLine(timeout: TimeInterval) throws -> Data? {
         let deadline = Date().addingTimeInterval(timeout)
         let fd = stdoutPipe.fileHandleForReading.fileDescriptor
@@ -182,6 +246,7 @@ public final class MCPClient: @unchecked Sendable {
         }
         return nil
     }
+    #endif
 
 }
 

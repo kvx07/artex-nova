@@ -74,18 +74,31 @@ public enum NovaServerError: Error, LocalizedError {
 
 import WinSDK
 
-/// Winsock listener. Compiled for real on Windows; on macOS via NOVA_WIN_SIM
-/// with a stub WinSDK module to type-check this branch.
+enum WinsockRuntime {
+    private static let lock = NSLock()
+    private static var started = false
+
+    static func ensure() throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if started { return }
+        var data = WSADATA()
+        guard WSAStartup(0x0202, &data) == 0 else {
+            throw NovaServerError.socket("WSAStartup failed")
+        }
+        started = true
+    }
+}
+
+/// Winsock listener. Loopback only. The bound port is read back with getsockname
+/// so a request for port 0 reports the ephemeral port the tests connect to.
 final class SocketListener: @unchecked Sendable {
     private(set) var fd: Int
     let port: UInt16
 
     init(port requestedPort: UInt16) throws {
-        var data = WSADATA()
-        guard WSAStartup(0x0202, &data) == 0 else {
-            throw NovaServerError.socket("WSAStartup failed")
-        }
-        let handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+        try WinsockRuntime.ensure()
+        let handle = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP.rawValue)
         guard handle != INVALID_SOCKET else {
             throw NovaServerError.socket("socket() failed")
         }
@@ -106,8 +119,15 @@ final class SocketListener: @unchecked Sendable {
             closesocket(handle)
             throw NovaServerError.listen("listen() failed")
         }
+        var actual = sockaddr_in()
+        var length = Int32(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &actual) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+                getsockname(handle, sockaddrPointer, &length)
+            }
+        }
         self.fd = Int(handle)
-        self.port = requestedPort
+        self.port = named == 0 ? UInt16(bigEndian: actual.sin_port) : requestedPort
     }
 
     func accept() -> Int? {
@@ -131,7 +151,12 @@ final class SocketListener: @unchecked Sendable {
     let port: UInt16
 
     init(port requestedPort: UInt16) throws {
-        let socketFD = socket(AF_INET, SOCK_STREAM, 0)
+        #if canImport(Darwin)
+        let streamType: Int32 = SOCK_STREAM
+        #else
+        let streamType = Int32(SOCK_STREAM.rawValue)
+        #endif
+        let socketFD = socket(AF_INET, streamType, 0)
         guard socketFD >= 0 else {
             throw NovaServerError.socket(String(cString: strerror(errno)))
         }
@@ -217,15 +242,18 @@ final class SocketListener: @unchecked Sendable {
 enum SocketIO {
     static func read(_ fd: Int, maxBytes: Int = 65_536) -> Data {
         var buffer = [UInt8](repeating: 0, count: maxBytes)
-        #if os(Windows)
-        let count = recv(SOCKET(fd), &buffer, Int32(maxBytes), 0)
-        #elseif canImport(Darwin) || canImport(Glibc)
-        let count = recv(Int32(fd), &buffer, maxBytes, 0)
-        #else
-        let count: Int32 = -1
-        #endif
+        let count: Int = buffer.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else { return -1 }
+            #if os(Windows)
+            return Int(recv(SOCKET(fd), base.assumingMemoryBound(to: CChar.self), Int32(maxBytes), 0))
+            #elseif canImport(Darwin) || canImport(Glibc)
+            return recv(Int32(fd), base, maxBytes, 0)
+            #else
+            return -1
+            #endif
+        }
         guard count > 0 else { return Data() }
-        return Data(buffer[0..<Int(count)])
+        return Data(buffer[0..<count])
     }
 
     @discardableResult
@@ -235,18 +263,22 @@ enum SocketIO {
         return data.withUnsafeBytes { raw -> Bool in
             guard let base = raw.baseAddress else { return true }
             while sent < total {
-                #if os(Windows)
-                let count = send(SOCKET(fd), base.advanced(by: sent), Int32(total - sent), 0)
-                #elseif canImport(Darwin) || canImport(Glibc)
-                let count = send(Int32(fd), base.advanced(by: sent), total - sent, 0)
-                #else
-                let count: Int32 = -1
-                #endif
+                let count: Int = {
+                    #if os(Windows)
+                    return Int(send(SOCKET(fd), base.advanced(by: sent).assumingMemoryBound(to: CChar.self), Int32(total - sent), 0))
+                    #elseif canImport(Darwin) || canImport(Glibc)
+                    return send(Int32(fd), base.advanced(by: sent), total - sent, 0)
+                    #else
+                    return -1
+                    #endif
+                }()
                 if count <= 0 {
+                    #if !os(Windows)
                     if errno == EINTR { continue }
+                    #endif
                     return false
                 }
-                sent += Int(count)
+                sent += count
             }
             return true
         }
@@ -355,6 +387,13 @@ public actor NovaServer {
     static func serve(fd: Int, api: NovaAPI, token: String) async {
         defer { SocketIO.close(fd) }
         guard let request = HTTPParser.parse(fd) else { return }
+
+        // The operator page is a static shell with no data. Every API route below
+        // still requires the bearer token, including /health.
+        if request.method.uppercased() == "GET", request.path == "/" || request.path == "/console" {
+            writeResponse(fd, .text(OperatorConsole.html, contentType: "text/html; charset=utf-8"))
+            return
+        }
 
         // Bearer token is required on every route, including /health.
         let provided = (request.headers["authorization"] ?? "")

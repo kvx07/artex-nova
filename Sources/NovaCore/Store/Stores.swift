@@ -76,6 +76,20 @@ public final class TaskStore: @unchecked Sendable {
         ])
     }
 
+    public func setQueued(_ id: Int64, _ queued: Bool) throws {
+        try db.run("UPDATE tasks SET queued=? WHERE id=?", [.int(queued ? 1 : 0), .int(id)])
+    }
+
+    /// A nil argument leaves that budget unchanged. 0 clears the limit.
+    public func setBudget(_ id: Int64, tokenBudget: Int?, turnBudget: Int?) throws {
+        if let tokenBudget {
+            try db.run("UPDATE tasks SET token_budget=? WHERE id=?", [.int(Int64(max(0, tokenBudget))), .int(id)])
+        }
+        if let turnBudget {
+            try db.run("UPDATE tasks SET turn_budget=? WHERE id=?", [.int(Int64(max(0, turnBudget))), .int(id)])
+        }
+    }
+
     public func addUsage(_ id: Int64, tokens: Int, turns: Int = 0) throws {
         try db.run("UPDATE tasks SET tokens_used = tokens_used + ?, turns_used = turns_used + ? WHERE id = ?", [
             .int(Int64(tokens)), .int(Int64(turns)), .int(id),
@@ -320,8 +334,9 @@ public final class FindingStore: @unchecked Sendable {
                 continue
             }
             // Lossless decode: a truncation landing mid-codepoint must not wipe the haystack.
-            let bodyText = String(decoding: exchange.responseBody, as: UTF8.self)
-                + "\n" + String(decoding: exchange.requestBody, as: UTF8.self)
+            // Gzip / deflate bodies are inflated here only; the stored bytes and digest stay raw.
+            let bodyText = BodyCodec.text(body: exchange.responseBody, headers: exchange.responseHeaders)
+                + "\n" + BodyCodec.text(body: exchange.requestBody, headers: exchange.requestHeaders)
             let haystack = headerText + "\n" + bodyText
             if binding.role != .context, binding.quote.count >= 8,
                haystack.range(of: binding.quote, options: .caseInsensitive) != nil { quoted += 1 }
@@ -365,8 +380,8 @@ public final class TrafficStore: @unchecked Sendable {
         ])
         // Index up to 64 KB of the real body (not the 4 KB UI preview): evidence
         // searches must find needles deep inside a long HTML/JSON response.
-        var text = (String(data: exchange.responseBody, encoding: .utf8) ?? "")
-            + "\n" + (String(data: exchange.requestBody, encoding: .utf8) ?? "")
+        var text = BodyCodec.text(body: exchange.responseBody, headers: exchange.responseHeaders)
+            + "\n" + BodyCodec.text(body: exchange.requestBody, headers: exchange.requestHeaders)
         text = Self.collapseLongRuns(text)
         if text.count > 65_536 { text = String(text.prefix(65_536)) }
         if !text.isEmpty {

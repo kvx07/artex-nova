@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// OpenAI-compatible chat completions adapter (also drives Ollama and most gateways).
 struct OpenAIProvider: LLMProvider {

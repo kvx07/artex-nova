@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Minimal connectivity check for a model profile: one tiny completion.
 public enum LLMProbe {

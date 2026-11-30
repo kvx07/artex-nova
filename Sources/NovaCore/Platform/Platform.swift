@@ -1,5 +1,10 @@
 import Foundation
 
+/// Release version shared by the CLI, the local API, and the operator console.
+public enum NovaVersion {
+    public static let current = "0.2.0"
+}
+
 // MARK: - Platform contract
 //
 // NovaCore must stay buildable on Windows/Linux: no AppKit, no NSSavePanel, no
@@ -63,7 +68,14 @@ public struct ShellService: Sendable {
     }
 
     public func arguments(for command: String) -> [String] {
-        prefixArguments + [command]
+        #if os(Windows)
+        // Permission checks see the original command. This prefix only forces UTF-8
+        // on the PowerShell process that actually runs it.
+        let prelude = "$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+        return prefixArguments + [prelude + command]
+        #else
+        return prefixArguments + [command]
+        #endif
     }
 
     public static var current: ShellService {

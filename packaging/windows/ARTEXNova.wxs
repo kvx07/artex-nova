@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="ARTEX Nova"
+      Manufacturer="kvx07"
+      Version="$(var.Version)"
+      UpgradeCode="7E4B1C2A-9D0F-4A6E-8B3C-1F5A6D2E8C40"
+      Scope="perMachine"
+      Compressed="yes">
+    <SummaryInformation Description="ARTEX Nova Windows engine (CLI and loopback API). AGPL-3.0 derivative of BaaRai/ARTEX." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of ARTEX Nova is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="ARTEX Nova">
+        <Component Id="NovaExe" Guid="A1B2C3D4-E5F6-4789-A012-3456789ABC01">
+          <File Id="NovaExeFile" Source="$(var.NovaExe)" KeyPath="yes" />
+        </Component>
+        <Component Id="ServeCmd" Guid="A1B2C3D4-E5F6-4789-A012-3456789ABC02">
+          <File Id="ServeCmdFile" Source="$(var.ServeCmd)" KeyPath="yes" />
+        </Component>
+        <Component Id="LicenseFile" Guid="A1B2C3D4-E5F6-4789-A012-3456789ABC03">
+          <File Id="LicenseTxt" Source="$(var.License)" KeyPath="yes" />
+        </Component>
+        <Component Id="ReadmeFile" Guid="A1B2C3D4-E5F6-4789-A012-3456789ABC04">
+          <File Id="ReadmeTxt" Source="$(var.Readme)" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenu" Name="ARTEX Nova">
+        <Component Id="MenuShortcut" Guid="A1B2C3D4-E5F6-4789-A012-3456789ABC05">
+          <Shortcut Id="ServeShortcut" Name="ARTEX Nova Console"
+                    Target="[System64Folder]cmd.exe"
+                    Arguments='/k ""[INSTALLFOLDER]nova.exe" serve"'
+                    WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="RemoveAppMenu" On="uninstall" />
+          <RegistryValue Root="HKCU" Key="Software\kvx07\ARTEXNova" Name="menu" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="SwiftRuntime" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PayloadDir)\*.dll" />
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="ARTEX Nova" Level="1">
+      <ComponentRef Id="NovaExe" />
+      <ComponentRef Id="ServeCmd" />
+      <ComponentRef Id="LicenseFile" />
+      <ComponentRef Id="ReadmeFile" />
+      <ComponentGroupRef Id="SwiftRuntime" />
+      <ComponentRef Id="MenuShortcut" />
+    </Feature>
+  </Package>
+</Wix>
