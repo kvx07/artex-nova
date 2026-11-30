@@ -14,14 +14,26 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
 $WixVersion = if ($Version.Split(".").Count -eq 3) { "$Version.0" } else { $Version }
 
 if (-not $SkipBuild) {
-    Write-Host "==> swift build -c $Configuration --product nova --product NovaSelfTest"
-    swift build -c $Configuration --product nova --product NovaSelfTest
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # Swift 6.4 on Windows keeps only the last --product, so build them separately.
+    foreach ($product in @("nova", "NovaSelfTest")) {
+        Write-Host "==> swift build -c $Configuration --product $product"
+        swift build -c $Configuration --product $product
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
 }
 
 $Payload = Join-Path $Root "build\windows-payload"
 New-Item -ItemType Directory -Force -Path $Payload | Out-Null
-Copy-Item ".build\$Configuration\nova.exe" (Join-Path $Payload "nova.exe") -Force
+$built = Get-ChildItem -Path (Join-Path $Root ".build") -Filter nova.exe -Recurse -ErrorAction SilentlyContinue |
+    Where-Object { $_.FullName -match "[\\/]$Configuration[\\/]" } |
+    Select-Object -First 1
+if (-not $built) {
+    Get-ChildItem -Path (Join-Path $Root ".build") -Filter *.exe -Recurse -ErrorAction SilentlyContinue |
+        ForEach-Object { Write-Host $_.FullName }
+    throw "nova.exe was not produced"
+}
+Write-Host "nova.exe: $($built.FullName)"
+Copy-Item $built.FullName (Join-Path $Payload "nova.exe") -Force
 Copy-Item "packaging\windows\serve.cmd" (Join-Path $Payload "serve.cmd") -Force
 Copy-Item "LICENSE" (Join-Path $Payload "LICENSE") -Force
 Copy-Item "packaging\windows\README-windows.txt" (Join-Path $Payload "README-windows.txt") -Force

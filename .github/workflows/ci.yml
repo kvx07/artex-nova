@@ -30,8 +30,10 @@ jobs:
       - name: Build and self-test
         shell: pwsh
         run: |
-          swift build -c release --product nova --product NovaSelfTest
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($product in @("nova", "NovaSelfTest")) {
+            swift build -c release --product $product
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           & .\.build\release\NovaSelfTest.exe
           exit $LASTEXITCODE
       - name: Installer

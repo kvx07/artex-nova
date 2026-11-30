@@ -31,10 +31,13 @@ cl
 git clone <repo> nova
 cd nova
 swift build -c release --product nova
+swift build -c release --product NovaSelfTest
 .build\release\nova.exe status
 .build\release\nova.exe run --goal "对 https://example.com 做被动指纹" --rounds 3
 .build\release\nova.exe serve --port 8788
 ```
+
+Swift 6.4 的 Windows 构建一次只接受最后一个 `--product`，所以 `nova` 和 `NovaSelfTest` 要分开编。
 
 服务模式给前端用：
 
