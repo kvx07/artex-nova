@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public struct MCPToolSpec: Sendable, Hashable {
     public var name: String
@@ -150,7 +155,11 @@ public final class MCPClient: @unchecked Sendable {
         let fd = stdinPipe.fileHandleForWriting.fileDescriptor
         // A dead child turns the write into SIGPIPE, which kills the whole app.
         // Disable it on this descriptor and treat EPIPE as a normal error.
+        #if canImport(Darwin)
         _ = fcntl(fd, F_SETNOSIGPIPE, 1)
+        #elseif canImport(Glibc)
+        _ = signal(SIGPIPE, SIG_IGN)
+        #endif
         let written = data.withUnsafeBytes { buffer -> Int in
             guard let base = buffer.baseAddress else { return -1 }
             return write(fd, base, data.count)

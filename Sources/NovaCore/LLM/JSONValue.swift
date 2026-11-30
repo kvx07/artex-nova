@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreFoundation)
+import CoreFoundation
+#endif
 
 /// Minimal JSON tree used for tool schemas and tool arguments.
 public enum JSONValue: Codable, Sendable, Hashable {

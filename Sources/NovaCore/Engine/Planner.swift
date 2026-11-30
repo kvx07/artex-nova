@@ -205,7 +205,7 @@ public actor Planner {
         } else {
             try? store.config.recordSuccess(profile.id)
         }
-        try? store.tasks.addUsage(task.id, tokens: result.promptTokens + result.completionTokens, turns: 0)
+        try? store.tasks.addUsage(task.id, tokens: result.promptTokens + result.completionTokens, turns: result.turns)
 
         let after = (try? store.graph.nodes(explorationID: task.explorationID, kind: .intent, limit: 500)) ?? []
         let goalNode = (try? store.graph.nodes(explorationID: task.explorationID, kind: .goal, limit: 1))?.first
@@ -430,7 +430,7 @@ public actor Worker {
         } else {
             try? store.config.recordSuccess(profile.id)
         }
-        try? store.tasks.addUsage(task.id, tokens: result.promptTokens + result.completionTokens, turns: 0)
+        try? store.tasks.addUsage(task.id, tokens: result.promptTokens + result.completionTokens, turns: result.turns)
         if let runID {
             try? store.agentRuns.finish(
                 runID,
@@ -440,12 +440,7 @@ public actor Worker {
                 error: result.failure ?? ""
             )
         }
-        if let failure = result.failure {
-            try? store.config.recordFailure(profile.id, error: failure)
-            return false
-        }
-        try? store.config.recordSuccess(profile.id)
-        return true
+        return result.failure == nil
     }
 
     /// Every heuristic action still goes through the same permission gate as an LLM tool call.

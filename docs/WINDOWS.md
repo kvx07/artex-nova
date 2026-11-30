@@ -64,7 +64,7 @@ token 首次启动写入 `%APPDATA%\ARTEXNova\api-token`。
 
    审计命令：`scripts/check_windows.sh` 第 3 步，期望 4 个 `GUARDED`。
 
-2. **Winsock 监听器 + 上游连接**：监听器骨架与 `connect`（getaddrinfo + socket/connect/closesocket）已写，需要在 Windows 上实编。重点核对 `SOCKET`（UInt_PTR）↔ `Int` 的转换、`WSAStartup` 的调用时机、`closesocket` 的配对。
+2. **Winsock 监听器 + 上游连接**：`WSAStartup` 进程内只调用一次；监听成功后用 `getsockname` 读回端口（自检把服务绑在端口 0）；`recv`/`send` 使用 WinSDK 要求的 `CChar` 缓冲区；上游 `connect` 在 `ProxyServer` 里 `import WinSDK`。这些分支只能在 Windows 上编译，由 `.github/workflows/ci.yml` 与 `release.yml` 的 `windows-latest` 作业验证。
 
    **模拟检查的结论**：尝试用 `-D NOVA_WIN_SIM` 在 macOS 上强制编译 Winsock 分支（配 `docs/winstub/WinSDK.swift` 的 type-only stub），失败于 Foundation 在 macOS 隐式 re-export Darwin —— `socket`、`sockaddr_in`、`sockaddr` 与 stub 同名符号歧义，无法等价隔离。
    因此 **Winsock 分支只能靠真实 Windows 编译验证**；`docs/winstub/WinSDK.swift` 保留为 API 形状对照表（不是构建产物）。
@@ -73,11 +73,11 @@ token 首次启动写入 `%APPDATA%\ARTEXNova\api-token`。
    - `inet_addr("127.0.0.1")` / `getaddrinfo(host, port, …)` 直接传 Swift `String` 在真实 WinSDK 上编译不过，已改为 `withCString` 包裹。
    - Windows 分支的 `connect` 原本直接 `return nil`（代理透传在 Windows 上不可用），已补 `getaddrinfo` + `socket` + `connect` + `closesocket` 循环。
 
-3. **控制台编码**：PowerShell 输出默认可能是 GBK/UTF-16。建议在 `ShellService.arguments` 前插入 `[Console]::OutputEncoding = [Text.Encoding]::UTF8;`。
+3. **控制台编码**：已在 `ShellService.arguments` 里、权限检查之后，给 PowerShell 加上 UTF-8 输出前缀。闸门看到的仍是原始命令。
 
 4. **路径长度**：Windows 默认 260 字符；工作区路径较长时可能失败，建议启用长路径策略或在 `Paths` 里缩短目录名。
 
-5. **WAL 残留**：进程被强杀后可能留下 `-wal`，启动时可执行 `PRAGMA wal_checkpoint(TRUNCATE)`。
+5. **WAL 残留**：打开数据库后执行 `PRAGMA wal_checkpoint(PASSIVE)`。不用 `TRUNCATE`，避免和同时打开同一文件的 CLI / 界面抢锁。
 
 ## 验证清单（在 Windows 上逐条跑）
 
@@ -100,9 +100,22 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:8788/health
 
 ## UI 方案
 
-- **推荐**：WinUI 3 / WPF 前端 + HTTP 客户端 + SSE 订阅。路由见 [README](../README.md#本地-api给其他前端用)。
-- 备选：Tauri（Web 前端，牺牲原生手感）。
-- 不建议：把 SwiftUI 搬到 Windows（不存在）。
+SwiftUI 不能搬到 Windows。这一轮的可用界面是 `nova serve` 附带的本机操作台：
+
+- 只监听 `127.0.0.1`。
+- `GET /` 与 `GET /console` 是不含数据的静态页面，用来粘贴 token。
+- `/health`、`/api/*` 仍然每个请求都要 Bearer token。
+- 页面可以看状态、任务、发现、覆盖、报告，并对待审批选择允许或拒绝。创建任务默认不立即运行。
+- 没有请求重放编辑器，也不新增扫描规则。
+
+WinUI 3 / WPF 仍可以按 [README](../README.md#本地-api给其他前端用) 的路由另做。不建议为了统一而把 macOS 的 SwiftUI 换成网页。
+
+## 安装包
+
+`packaging/windows/package.ps1` 在已配置的 VS 开发者命令行里编译 `nova.exe`，再用 WiX 5 打出 `build/ARTEXNova-<version>-windows-x64.msi`。
+安装位置是 `C:\Program Files\ARTEX Nova\`，开始菜单有「ARTEX Nova Console」（`nova.exe serve`）。
+macOS 对应物是 `scripts/package_dmg.sh` 产出的 ad-hoc 签名 `.app` 与 `.dmg`。
+推送 `vX.Y.Z` 标签时，`.github/workflows/release.yml` 在 `macos-15` 与 `windows-latest` 上构建这两个安装包，并在两边都成功后上传到 GitHub Release。
 
 ## 与 macOS 的行为差异
 

@@ -72,7 +72,8 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
 5. **行为差异清单**
    - `Process` 没有 POSIX 信号：已用 `terminate()` 分支。
    - 控制台编码：PowerShell 输出默认可能是 GBK/UTF-16，工具层需要 `[Console]::OutputEncoding = [Text.Encoding]::UTF8` 或 `chcp 65001`。
-   - URLSession 在 corelibs 上功能受限：重定向、流式、代理需要实测；`http_request` 的摘要逻辑不依赖流式，风险可控。
+   - `URLSession` / `URLRequest` 在 corelibs 里属于 `FoundationNetworking`，相关文件用 `canImport` 引入。Linux 与 Windows 没有 `URLSession.bytes(for:)`，模型 SSE 在这两端整包读完再解析；macOS 仍按字节流解析。
+- `SOCK_STREAM` 在 Glibc 上是枚举，套接字调用要取 `rawValue`。`F_SETNOSIGPIPE` 只有 Darwin，Linux 改为忽略 `SIGPIPE`。
    - 路径：统一用 `URL`，不要手拼 `\`；注意 260 字符限制。
    - SQLite WAL：进程被强杀后可能留 `-wal`，启动时 `PRAGMA wal_checkpoint(TRUNCATE)` 清理。
    - 防火墙首次运行会弹窗（本地回环/出站），属于预期。
@@ -86,13 +87,13 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
 | FTS5 未编译 | 证据搜索失效 | amalgamation 打开 `SQLITE_ENABLE_FTS5` |
 | 输出编码 | 中文日志乱码 | 强制 UTF-8 |
 | 材质/动效差异 | 观感退化 | Mica + 复刻弹簧参数（response 0.34 / damping 0.88） |
-| socket 层 | Windows 需 Winsock | `SocketListener` 已按平台分区，Windows 分支待补 `WSAStartup` |
+| socket 层 | Windows 需 Winsock | `WSAStartup` 只调用一次；`getsockname` 读回真实端口（含端口 0）；`recv`/`send` 按 WinSDK 的 `CChar` 指针调用 |
 | SSE 连接 | 前端需长连接 | 用 `text/event-stream`，客户端按行解析 |
 | 流量采集 | Windows 无 Network.framework | HAR 导入/导出是跨平台契约；内置 MITM 按平台各自实现 |
 | CA 签发 | Security.framework（`SecKeyCreateSignature`） | Windows 用 CNG（`BCryptSignHash`）或 vendored OpenSSL；X.509 DER 编码可直接复用 |
 | TLS 终止 | SSLContext（CONNECT 升级）+ 临时 keychain 的 `SecIdentity` | Windows 用 Schannel（`AcquireCredentialsHandle` + `SCHANNEL_CRED`）或 OpenSSL |
 | SQLite 模块 | 已 vendored（`Sources/CSQLite`，3.50.4，FTS5） | Windows 直接编译同一份 amalgamation |
-| socket 句柄 | `Int` 统一，POSIX 分支已验证 | Winsock 骨架已写（`#if os(Windows)`），需在 Windows 上编译验证 |
+| socket 句柄 | `Int` 统一，POSIX 分支已验证 | Winsock 分支在 `windows-latest` 上随 Release / CI 编译；本仓库的 Linux/macOS 代理无法等价编译该分支 |
 | 录制代理 | `ProxyServer` 只依赖 socket 与 Foundation | Windows 复用同一实现（socket 抽象已就位） |
 | WAL 锁残留 | 启动失败 | 启动 checkpoint + 单实例锁 |
 

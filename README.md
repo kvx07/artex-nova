@@ -51,6 +51,27 @@ Dangerous commands are refused outright, deny rules outrank allow rules, and an 
 > [!IMPORTANT]
 > Use ARTEX Nova only against targets you own or have written authorization to test. The default sample task runs read-only passive fingerprinting against the public `example.com`.
 
+## Installers
+
+Tagged releases (`vX.Y.Z`) build both packages in GitHub Actions and attach them only after both jobs succeed:
+
+| Platform | Artifact | What you get |
+|---|---|---|
+| macOS 15+ | `ARTEXNova-<version>-macos.dmg` | Ad-hoc signed `ARTEX Nova.app` |
+| Windows x64 | `ARTEXNova-<version>-windows-x64.msi` | `nova.exe` under `C:\Program Files\ARTEX Nova\` |
+
+`SHA256SUMS` is attached next to them. macOS keeps the SwiftUI app. Windows runs the same engine through `nova.exe` and the loopback operator page (`nova serve`, then open `http://127.0.0.1:8788/` and paste the token from `%APPDATA%\ARTEXNova\api-token`). TLS interception and the local CA stay macOS-only. See [docs/WINDOWS.md](docs/WINDOWS.md).
+
+Local packaging, when you are already on that OS:
+
+```bash
+./scripts/package_dmg.sh 0.2.0          # macOS: build/ARTEXNova-0.2.0-macos.dmg
+```
+
+```bat
+packaging\windows\package.ps1 -Version 0.2.0
+```
+
 ## Quick start
 
 ```bash
@@ -103,10 +124,12 @@ Platform differences — clipboard, save panels, shell — stay behind two seams
 nova serve --port 8788            # token is written to ~/Library/Application Support/ARTEXNova/api-token
 TOKEN=$(cat "$HOME/Library/Application Support/ARTEXNova/api-token")
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/api/status
+# operator page (no data until you paste the token): http://127.0.0.1:8788/
 ```
 
 | Endpoint | Description |
 |---|---|
+| `GET /` · `GET /console` | Static operator page (no token; it holds no data) |
 | `GET /health` | Version, shell, database path |
 | `GET /api/status` | Asset, task, finding and traffic counts |
 | `GET /api/tasks` · `POST /api/tasks` | List / create (`run: true` starts it immediately) |
@@ -116,7 +139,9 @@ curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8788/api/status
 | `GET /api/assets` · `GET /api/traffic` · `GET /api/traffic/{id}` | Assets and traffic (detail carries request/response previews) |
 | `POST /api/traffic/import` · `GET /api/traffic/export` | HAR import / export (mitmproxy, Charles, DevTools, Burp) |
 | `GET /api/report/task/{id}` · `GET /api/report/finding/{id}` | Markdown report |
-| `POST /api/approvals/{id}` | Approval decision `{approved: bool}` |
+| `GET /api/approvals` · `POST /api/approvals/{id}` | Pending approvals, then `{approved: bool}` (timeout still denies) |
+| `GET /api/coverage` | Asset coverage by type |
+| `POST /api/tasks/{id}/budget` | Set `token_budget` / `turn_budget` (0 clears the limit) |
 | `GET /api/ca/info` · `GET /api/ca/cert` | CA fingerprint / PEM |
 | `POST /api/proxy/start` · `POST /api/proxy/stop` · `GET /api/proxy/status` | Recording proxy control |
 | `GET /api/ca/cert` · `POST /api/ca/leaf?host=` | CA certificate / leaf certificate issuance |

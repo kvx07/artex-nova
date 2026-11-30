@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Tracks the tool_use block id so input_json_delta fragments map to the right call.
 private final class ToolIDBox: @unchecked Sendable {

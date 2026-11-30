@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  macos:
+    name: macOS self-test and app
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and self-test
+        run: swift run -c release NovaSelfTest
+      - name: Assemble app
+        run: ./scripts/build_app.sh release
+
+  windows:
+    name: Windows CLI and MSI
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Install Swift
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "6.4.3"
+          $url = "https://download.swift.org/swift-$ver-release/windows10/swift-$ver-RELEASE/swift-$ver-RELEASE-windows10.exe"
+          $exe = Join-Path $env:TEMP "swift-setup.exe"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile $exe
+          Start-Process -FilePath $exe -ArgumentList "/quiet" -Wait
+          $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          $user = [Environment]::GetEnvironmentVariable("Path", "User")
+          Add-Content -Path $env:GITHUB_PATH -Value $machine
+          Add-Content -Path $env:GITHUB_PATH -Value $user
+      - name: Swift version
+        shell: pwsh
+        run: swift --version
+      - name: Build and self-test
+        shell: pwsh
+        run: |
+          swift build -c release --product nova --product NovaSelfTest
+          .\.build\release\NovaSelfTest.exe
+      - name: Installer
+        shell: pwsh
+        run: ./packaging/windows/package.ps1 -Version 0.0.0 -SkipBuild

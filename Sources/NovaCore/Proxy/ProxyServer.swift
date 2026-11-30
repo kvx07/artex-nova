@@ -1,9 +1,14 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
+#elseif os(Windows)
+import WinSDK
 #endif
 
 // MARK: - Built-in recording proxy
@@ -625,7 +630,11 @@ struct ProxyConnectionHandler: Sendable {
         #if canImport(Darwin) || canImport(Glibc)
         var hints = addrinfo()
         hints.ai_family = AF_UNSPEC
+        #if canImport(Darwin)
         hints.ai_socktype = SOCK_STREAM
+        #else
+        hints.ai_socktype = Int32(SOCK_STREAM.rawValue)
+        #endif
         var result: UnsafeMutablePointer<addrinfo>?
         let status = getaddrinfo(host, String(port), &hints, &result)
         guard status == 0, let head = result else { return nil }
@@ -665,7 +674,8 @@ struct ProxyConnectionHandler: Sendable {
         while let current = pointer {
             let handle = socket(current.pointee.ai_family, current.pointee.ai_socktype, current.pointee.ai_protocol)
             if handle != INVALID_SOCKET {
-                if connect(handle, current.pointee.ai_addr, current.pointee.ai_addrlen) == 0 {
+                let nameLength = Int32(current.pointee.ai_addrlen)
+                if connect(handle, current.pointee.ai_addr, nameLength) == 0 {
                     return Int(handle)
                 }
                 closesocket(handle)
@@ -681,6 +691,8 @@ struct ProxyConnectionHandler: Sendable {
     static func shutdownWrite(_ fd: Int) {
         #if canImport(Darwin) || canImport(Glibc)
         shutdown(Int32(fd), Int32(SHUT_WR))
+        #elseif os(Windows)
+        _ = WinSDK.shutdown(SOCKET(fd), SD_SEND)
         #endif
     }
 

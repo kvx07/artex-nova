@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Outbound notifications and webhook bridging for task lifecycle events.
 public enum Notifier {

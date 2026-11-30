@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// Sixth permission layer: ask the model whether a risky command is acceptable.
 /// Returns nil whenever a verdict cannot be obtained (no profile, wrong format,

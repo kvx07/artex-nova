@@ -197,8 +197,21 @@ UI 里以 sheet 预览（可复制 / 保存到 `~/Library/Application Support/AR
 ## 5. 可迁移性
 
 引擎层（NovaCore）不 import AppKit；平台差异收敛到 `PlatformServices`（剪贴板/保存/揭示/目录）与 `ShellService`（bash ↔ PowerShell）。
-`nova` CLI 与 `nova serve`（HTTP/JSON + SSE）证明引擎可以脱离 UI 运行；Windows 前端直接接本地 API。
-迁移仍需补 vendored SQLite（FTS5 编译开关）与 Winsock 监听器，详见 [PORTABILITY.md](PORTABILITY.md)。
+`nova` CLI 与 `nova serve`（HTTP/JSON + SSE，以及 `GET /` 操作台）证明引擎可以脱离 UI 运行。
+SQLite 已随仓库带上 FTS5 amalgamation。Winsock 分支由 Windows CI 编译，详见 [PORTABILITY.md](PORTABILITY.md) 与 [WINDOWS.md](WINDOWS.md)。
+
+## 5.1 这一轮补上的不变量
+
+相对 ARTEX，下面几件事以前只写在表里或设置里，引擎并不执行。现在按 Nova 的单进程模型补上，没有把 Docker / Postgres 搬进来：
+
+| 不变量 | 实现 |
+|---|---|
+| 任务预算 | `TaskBudget`：`token_budget` / `turn_budget` 用尽则任务 `timeout`（fail-closed）；进入最后一成 token 或最后一轮时不再派发 worker。0 表示不限制。`nova budget` 与 `POST /api/tasks/{id}/budget` 可改额度。 |
+| 同时运行名额 | 读设置 `max_concurrent_tasks`（默认 2）。超额的 `start` 把 `tasks.queued` 置 1，有名额再启动。 |
+| 不可信工具输出 | `UntrustedBoundary` 给每次 Harness 一个 nonce，工具结果包在围栏里再交给模型；载荷里的围栏标记会被改写。 |
+| 压缩证据 | `BodyCodec` 在 POE、FTS、预览和复测比对时解 gzip / deflate。落库字节和摘要仍是原始捕获，解不开或展开超过 4 MB 就退回原文。 |
+| 启动 checkpoint | 打开数据库后 `PRAGMA wal_checkpoint(PASSIVE)`，清理崩溃留下的 WAL，不独占文件，CLI 和 App 仍可共用。 |
+| 模型失败计数 | worker 每次调用只记一次成功或失败，熔断不再被重复计数提前打开。 |
 
 ## 6. 与 ARTEX 的取舍（诚实清单）
 
@@ -207,9 +220,9 @@ UI 里以 sheet 预览（可复制 / 保存到 `~/Library/Application Support/AR
 | MITM 录制代理 | **完整**：HTTP 全量录制、CONNECT/SNI、`--intercept` 下的 TLS 终止与 HTTPS 内容录制 | keep-alive 多请求与上游连接复用待做 |
 | 浏览器扩展采集登录态流量 | 未实现 | 同上；后续可用 WKWebView + 注入 |
 | 共享浏览器 / 人工接管验证码 | 未实现 | 需要 Playwright 进程 |
-| MCP 工具 | 未实现 | 协议成本高，先固化核心工具集 |
+| MCP 工具 | **stdio 已实现**（`mcp__server__tool`），见 6.5 | 没有搬 ARTEX 的远程 HTTP/SSE MCP |
 | PostgreSQL 多用户 / 权限 | 单用户，SQLite | macOS 单机控制台定位 |
-| 任务并发队列（FIFO + 名额） | 串行闭环，`maxRounds` 收敛 | UI 已留出多任务入口 |
+| 任务并发队列（FIFO + 名额） | **已实现**：`max_concurrent_tasks` 限制同时跑的任务，超额写入 `queued`，空出名额再启动。同一任务内的 intent 仍按 `concurrency` 并行 | 不是 ARTEX 的多租户队列 |
 | Retester | **已实现**：重放 + 三态结论 + 新证据绑定（规则判定；LLM 复核提示词待接） | — |
 | 报告 Agent | **已实现**：任务级 / 发现级 Markdown，含复现步骤与修复建议 | — |
 | 冷节点摘要 / digest | 表结构与边关系保留，未启用自动摘要 | 需要长会话才体现价值 |
@@ -230,10 +243,10 @@ UI 里以 sheet 预览（可复制 / 保存到 `~/Library/Application Support/AR
 - 代理统计（`GET /api/proxy/status`）：`recorded / mitm / streaming / websocket` 四个计数，按 `source` 精确区分。
 - FTS 是 contentless 表，删除主表行后索引残留不影响检索结果（查询以主表为准），只是占用少量空间。
 
-## 8. 下一步
+## 8. 仍未做（故意不做，或留给下一轮）
 
-1. 内置 MITM（`Network.framework` + 自签 CA 导入钥匙串），把 `web_fetch`/`bash` 的流量统一进代理。
-2. Retester 流程：finding → 一键复现 → 三态结论 + 新证据。
-3. 多任务并发（admission + 名额），复用 `tasks.paused/queued` 字段。
-4. MCP stdio 客户端，接 `mcp_servers` 表。
-5. 图谱增量布局与搜索定位（当前 O(n) 静态分层，1k 节点内足够）。
+1. 浏览器扩展、共享浏览器、验证码人工接管。这些绑在 Playwright / 扩展上，不适合塞进单进程。
+2. Windows 原生 WinUI。当前 Windows 落点是 `nova.exe` + `http://127.0.0.1:8788/` 操作台，见 [WINDOWS.md](WINDOWS.md)。
+3. Windows 上的 TLS 拦截与本地 CA（没有 Security.framework）。HTTP 录制、HAR、证据、复测、报告可用。
+4. 图谱增量布局（当前 O(n) 静态分层，1k 节点内足够）。
+5. 不增加新的利用载荷或攻击剧本。敏感路径规则保持现有集合。

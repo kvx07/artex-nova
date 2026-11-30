@@ -440,8 +440,12 @@ public struct Exchange: Identifiable, Hashable, Sendable {
         self.createdAt = createdAt
     }
 
-    public var requestPreview: String { String(data: requestBody.prefix(2048), encoding: .utf8) ?? "" }
-    public var responsePreview: String { String(data: responseBody.prefix(4096), encoding: .utf8) ?? "" }
+    public var requestPreview: String {
+        String(BodyCodec.text(body: requestBody, headers: requestHeaders).prefix(2048))
+    }
+    public var responsePreview: String {
+        String(BodyCodec.text(body: responseBody, headers: responseHeaders).prefix(4096))
+    }
     public var sizeLabel: String {
         ByteCountFormatter.string(fromByteCount: Int64(responseBody.count), countStyle: .file)
     }
@@ -736,10 +740,18 @@ public struct ChatMessage: Identifiable, Hashable, Sendable {
 
 public extension Date {
     var relativeLabel: String {
+        #if canImport(Darwin)
         let f = RelativeDateTimeFormatter()
         f.locale = Locale(identifier: "zh_CN")
         f.unitsStyle = .short
         return f.localizedString(for: self, relativeTo: Date())
+        #else
+        let seconds = Int(Date().timeIntervalSince(self))
+        if seconds < 45 { return "just now" }
+        if seconds < 3600 { return "\(seconds / 60)m" }
+        if seconds < 86400 { return "\(seconds / 3600)h" }
+        return shortTime
+        #endif
     }
 
     var shortTime: String {

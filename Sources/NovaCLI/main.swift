@@ -68,6 +68,8 @@ if args.command == "help" || args.has("help") {
       nova proxy [--port 8888] [--task ID] [--intercept]
       nova prune [--days 30]
       nova recover                          # 崩溃后恢复：running → paused / intent 重新入队
+      nova budget   --task ID [--tokens N] [--turns N]
+      nova serve    [--port 8788]          # 127.0.0.1 API + operator console at /
       nova mcp add --name NAME --command CMD [--args "a b"]   # 添加 MCP 服务
       nova mcp list | reload
       nova skill sync | list                # 扫描技能目录
@@ -105,6 +107,7 @@ case "status":
             "open_intents": counts.openIntents,
             "pending_approvals": counts.pendingApprovals,
             "shell": ShellService.current.displayName,
+            "version": NovaVersion.current,
         ]
         let profiles = try store.config.llmProfiles()
         payload["llm_profiles"] = profiles.map { ["name": $0.name, "model": $0.model, "default": $0.isDefault] }
@@ -384,6 +387,26 @@ case "skill":
         fail(error.localizedDescription)
     }
 
+case "budget":
+    guard let taskID = args.int64("task") else { fail("缺少 --task") }
+    let tokens = args.int("tokens")
+    let turns = args.int("turns")
+    guard tokens != nil || turns != nil else { fail("需要 --tokens 或 --turns") }
+    do {
+        guard try store.tasks.get(taskID) != nil else { fail("任务 #\(taskID) 不存在") }
+        try store.tasks.setBudget(taskID, tokenBudget: tokens, turnBudget: turns)
+        let task = try store.tasks.get(taskID)
+        emit([
+            "task_id": taskID,
+            "token_budget": task?.tokenBudget ?? 0,
+            "turn_budget": task?.turnBudget ?? 0,
+            "tokens_used": task?.tokensUsed ?? 0,
+            "turns_used": task?.turnsUsed ?? 0,
+        ])
+    } catch {
+        fail(error.localizedDescription)
+    }
+
 case "recover":
     do {
         let result = try store.recoverOrphanedRuns()
@@ -408,7 +431,8 @@ case "serve":
         let server = try NovaServer(store: store, engine: engine, port: port, token: token)
         await server.start()
         let bound = await server.port
-        print("ARTEX Nova API listening on http://127.0.0.1:\(bound)")
+        print("ARTEX Nova \(NovaVersion.current) listening on http://127.0.0.1:\(bound)")
+        print("console: http://127.0.0.1:\(bound)/")
         print("Authorization: Bearer \(token)")
         print("health: curl -s -H \"Authorization: Bearer \(token)\" http://127.0.0.1:\(bound)/health")
         // Serve until the process is killed.
