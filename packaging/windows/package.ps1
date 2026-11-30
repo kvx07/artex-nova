@@ -5,8 +5,9 @@ param(
     [switch]$SkipBuild
 )
 $ErrorActionPreference = "Stop"
-$Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
-Set-Location $Root
+# PowerShell variables are case-insensitive, so this name must not be reused as $root.
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
+Set-Location $RepoRoot
 
 if ($Version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
     throw "Version must look like 0.2.0 (WiX rejects prerelease suffixes)"
@@ -22,13 +23,13 @@ if (-not $SkipBuild) {
     }
 }
 
-$Payload = Join-Path $Root "build\windows-payload"
+$Payload = Join-Path $RepoRoot "build\windows-payload"
 New-Item -ItemType Directory -Force -Path $Payload | Out-Null
-$built = Get-ChildItem -Path (Join-Path $Root ".build") -Filter nova.exe -Recurse -ErrorAction SilentlyContinue |
+$built = Get-ChildItem -Path (Join-Path $RepoRoot ".build") -Filter nova.exe -Recurse -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match [regex]::Escape($Configuration) } |
     Select-Object -First 1
 if (-not $built) {
-    Get-ChildItem -Path (Join-Path $Root ".build") -Filter *.exe -Recurse -ErrorAction SilentlyContinue |
+    Get-ChildItem -Path (Join-Path $RepoRoot ".build") -Filter *.exe -Recurse -ErrorAction SilentlyContinue |
         ForEach-Object { Write-Host $_.FullName }
     throw "nova.exe was not produced"
 }
@@ -58,7 +59,7 @@ if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
     $env:Path = "$(Join-Path $env:USERPROFILE ".dotnet\tools");$env:Path"
 }
 
-$Msi = Join-Path $Root "build\ARTEXNova-$Version-windows-x64.msi"
+$Msi = Join-Path $RepoRoot "build\ARTEXNova-$Version-windows-x64.msi"
 Write-Host "==> wix build $Msi"
 wix build "packaging\windows\ARTEXNova.wxs" `
     -d "Version=$WixVersion" `
