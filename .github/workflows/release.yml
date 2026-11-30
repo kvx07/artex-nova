@@ -35,26 +35,14 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Install Swift
         shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $ver = "6.4.3"
-          $url = "https://download.swift.org/swift-$ver-release/windows10/swift-$ver-RELEASE/swift-$ver-RELEASE-windows10.exe"
-          $exe = Join-Path $env:TEMP "swift-setup.exe"
-          Write-Host "Downloading $url"
-          Invoke-WebRequest -Uri $url -OutFile $exe
-          Start-Process -FilePath $exe -ArgumentList "/quiet" -Wait
-          $machine = [Environment]::GetEnvironmentVariable("Path", "Machine")
-          $user = [Environment]::GetEnvironmentVariable("Path", "User")
-          Add-Content -Path $env:GITHUB_PATH -Value $machine
-          Add-Content -Path $env:GITHUB_PATH -Value $user
-      - name: Swift version
-        shell: pwsh
-        run: swift --version
+        run: ./packaging/windows/setup-swift.ps1 -Version 6.4.3
       - name: Build and self-test
         shell: pwsh
         run: |
           swift build -c release --product nova --product NovaSelfTest
-          .\.build\release\NovaSelfTest.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\.build\release\NovaSelfTest.exe
+          exit $LASTEXITCODE
       - name: MSI
         shell: pwsh
         run: |

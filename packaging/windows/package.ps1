@@ -16,6 +16,7 @@ $WixVersion = if ($Version.Split(".").Count -eq 3) { "$Version.0" } else { $Vers
 if (-not $SkipBuild) {
     Write-Host "==> swift build -c $Configuration --product nova --product NovaSelfTest"
     swift build -c $Configuration --product nova --product NovaSelfTest
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 $Payload = Join-Path $Root "build\windows-payload"
@@ -39,6 +40,7 @@ wix build "packaging\windows\ARTEXNova.wxs" `
     -d "License=$(Join-Path $Payload 'LICENSE')" `
     -d "Readme=$(Join-Path $Payload 'README-windows.txt')" `
     -o $Msi
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "OK: $Msi"
 Get-Item $Msi | Format-List FullName, Length

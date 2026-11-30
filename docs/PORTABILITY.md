@@ -19,7 +19,7 @@
 | `Sources/NovaUI/Design/NovaTheme.swift` | `NSVisualEffectView`（vibrancy 侧栏） | Mica / Acrylic（`DwmSetWindowAttribute`） |
 | `Sources/NovaUI/Design/*` | `.material`、`Canvas`、`spring` | WinUI 3 的 `AcrylicBrush` / Composition API；或保留 Web 前端 |
 | `Sources/NovaApp/ARTEXNovaApp.swift` | `NSApplicationDelegateAdaptor`、`NSApp` | WinUI `App` / Tauri 窗口 |
-| `Sources/NovaCore/DB/SQLite.swift` | `import SQLite3` | vendored SQLite amalgamation（见下） |
+| `Sources/NovaCore/DB/SQLite.swift` | vendored `import CSQLite` | 三端同一份 amalgamation，不再走系统 `SQLite3` 模块 |
 | `Sources/NovaCore/Tool/CoreTools.swift` | `Process` + `kill(SIGKILL)` | `#if os(Windows)` 已改为 `process.terminate()` |
 | `Sources/NovaCore/Platform/Platform.swift` | `applicationSupportDirectory` | corelibs Foundation 映射到 `%APPDATA%` |
 
@@ -32,16 +32,9 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
 
 ## Windows 迁移路线（按依赖顺序）
 
-1. **vendored SQLite**（必须）
-   新增 `CSQLite` target，把 `sqlite3.c` 编进来（`-DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_JSON1 -DSQLITE_THREADSAFE=1`）。
-   `SQLite.swift` 里改成：
-   ```swift
-   #if canImport(SQLite3)
-   import SQLite3
-   #else
-   import CSQLite
-   #endif
-   ```
+1. **vendored SQLite**（已完成）
+   `CSQLite` 把 `sqlite3.c` 编进来（`SQLITE_ENABLE_FTS5`、`SQLITE_THREADSAFE=1`、`SQLITE_OMIT_LOAD_EXTENSION`、`SQLITE_DQS=0`）。
+   `SQLite.swift` 一律 `import CSQLite`。macOS 上若先 `import SQLite3`，系统模块会命中这份 `sqlite3.h`，和 SDK 里的定义冲突。
    FTS5 必须在编译期打开，否则全文检索与证据搜索直接失效。
 
 2. **交叉编译 NovaCore**
@@ -75,7 +68,7 @@ grep -rn "NSPasteboard\|NSSavePanel\|NSWorkspace\|NSVisualEffectView" Sources
    - `URLSession` / `URLRequest` 在 corelibs 里属于 `FoundationNetworking`，相关文件用 `canImport` 引入。Linux 与 Windows 没有 `URLSession.bytes(for:)`，模型 SSE 在这两端整包读完再解析；macOS 仍按字节流解析。
 - `SOCK_STREAM` 在 Glibc 上是枚举，套接字调用要取 `rawValue`。`F_SETNOSIGPIPE` 只有 Darwin，Linux 改为忽略 `SIGPIPE`。
    - 路径：统一用 `URL`，不要手拼 `\`；注意 260 字符限制。
-   - SQLite WAL：进程被强杀后可能留 `-wal`，启动时 `PRAGMA wal_checkpoint(TRUNCATE)` 清理。
+   - SQLite WAL：进程被强杀后可能留 `-wal`。打开后做 `PRAGMA wal_checkpoint(PASSIVE)`，不独占文件，CLI 和界面可以同时打开。
    - 防火墙首次运行会弹窗（本地回环/出站），属于预期。
 
 ## 迁移风险表

@@ -1,10 +1,5 @@
 import Foundation
-// macOS/Linux use the system SQLite3 module; Windows links the vendored amalgamation.
-#if canImport(SQLite3)
-import SQLite3
-#else
 import CSQLite
-#endif
 
 /// A tiny, allocation-light SQLite wrapper.
 /// One serialized connection, WAL journal, prepared statements, no ORM.

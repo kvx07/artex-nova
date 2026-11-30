@@ -10,6 +10,14 @@
 | Visual Studio Build Tools 2022 | 勾选「使用 C++ 的桌面开发」+ Windows 10/11 SDK |
 | Git for Windows | 拉源码 |
 
+官方安装包的 `+Asserts` 工具链不带 `usr\lib\swift\windows`。SwiftPM 编译清单时不会带上 `SDKROOT`，于是报 `unable to load standard library for target 'x86_64-unknown-windows-msvc'`。装完后运行一次：
+
+```powershell
+powershell -File packaging\windows\setup-swift.ps1
+```
+
+它把 Platform SDK 里的标准库接到工具链目录（目录联接，不需要管理员）。CI 用同一个脚本。
+
 安装后在 **x64 Native Tools Command Prompt** 里确认：
 
 ```bat
